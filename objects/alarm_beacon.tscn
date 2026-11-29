@@ -1,0 +1,144 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://objects/alarm_beacon.gd" id="alarm_script"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_beacon"]
+size = Vector3(0.42, 2.25, 0.42)
+
+[sub_resource type="StandardMaterial3D" id="mat_steel"]
+albedo_color = Color(0.22, 0.27, 0.33, 1)
+metallic = 0.7
+roughness = 0.36
+
+[sub_resource type="StandardMaterial3D" id="mat_dark"]
+albedo_color = Color(0.11, 0.13, 0.16, 1)
+metallic = 0.4
+roughness = 0.45
+
+[sub_resource type="StandardMaterial3D" id="mat_hazard_yellow"]
+albedo_color = Color(0.95, 0.74, 0.1, 1)
+metallic = 0.2
+roughness = 0.35
+
+[sub_resource type="StandardMaterial3D" id="mat_reflector"]
+albedo_color = Color(0.94, 0.96, 1, 1)
+metallic = 0.95
+roughness = 0.08
+emission_enabled = true
+emission = Color(1, 0.72, 0.35, 1)
+emission_energy_multiplier = 1.6
+
+[sub_resource type="StandardMaterial3D" id="mat_dome"]
+resource_local_to_scene = true
+transparency = 1
+albedo_color = Color(0.68, 0.16, 0.1, 0.65)
+roughness = 0.14
+emission = Color(1, 0.231373, 0.121569, 1)
+emission_energy_multiplier = 0.0
+
+[sub_resource type="BoxMesh" id="mesh_base"]
+size = Vector3(0.36, 0.08, 0.36)
+
+[sub_resource type="CylinderMesh" id="mesh_collar_yellow"]
+top_radius = 0.075
+bottom_radius = 0.085
+height = 0.06
+radial_segments = 20
+
+[sub_resource type="CylinderMesh" id="mesh_collar_black"]
+top_radius = 0.065
+bottom_radius = 0.075
+height = 0.05
+radial_segments = 20
+
+[sub_resource type="CylinderMesh" id="mesh_post"]
+top_radius = 0.036
+bottom_radius = 0.04
+height = 1.65
+radial_segments = 20
+
+[sub_resource type="BoxMesh" id="mesh_junction"]
+size = Vector3(0.16, 0.2, 0.12)
+
+[sub_resource type="CylinderMesh" id="mesh_horn"]
+top_radius = 0.03
+bottom_radius = 0.095
+height = 0.16
+radial_segments = 20
+
+[sub_resource type="CylinderMesh" id="mesh_mount_cap"]
+top_radius = 0.105
+bottom_radius = 0.115
+height = 0.08
+radial_segments = 24
+
+[sub_resource type="BoxMesh" id="mesh_reflector"]
+size = Vector3(0.045, 0.13, 0.07)
+
+[sub_resource type="CylinderMesh" id="mesh_dome"]
+top_radius = 0.088
+bottom_radius = 0.102
+height = 0.22
+radial_segments = 24
+
+[node name="AlarmBeacon" type="StaticBody3D"]
+script = ExtResource("alarm_script")
+
+[node name="BeaconCollision" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.125, 0)
+shape = SubResource("BoxShape3D_beacon")
+
+[node name="BasePlate" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 0)
+material_override = SubResource("mat_steel")
+mesh = SubResource("mesh_base")
+
+[node name="HazardCollarYellow" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.11, 0)
+material_override = SubResource("mat_hazard_yellow")
+mesh = SubResource("mesh_collar_yellow")
+
+[node name="HazardCollarBlack" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.165, 0)
+material_override = SubResource("mat_dark")
+mesh = SubResource("mesh_collar_black")
+
+[node name="Post" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.99, 0)
+material_override = SubResource("mat_steel")
+mesh = SubResource("mesh_post")
+
+[node name="JunctionBox" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.56, 0.06)
+material_override = SubResource("mat_dark")
+mesh = SubResource("mesh_junction")
+
+[node name="HornSiren" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 1.62, -0.1)
+material_override = SubResource("mat_hazard_yellow")
+mesh = SubResource("mesh_horn")
+
+[node name="MountCap" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.85, 0)
+material_override = SubResource("mat_dark")
+mesh = SubResource("mesh_mount_cap")
+
+[node name="RotorPivot" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.02, 0)
+
+[node name="Reflector" type="MeshInstance3D" parent="RotorPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.036, 0, 0)
+material_override = SubResource("mat_reflector")
+mesh = SubResource("mesh_reflector")
+
+[node name="DomeMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0)
+material_override = SubResource("mat_dome")
+mesh = SubResource("mesh_dome")
+
+[node name="BeaconLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.06, 0)
+visible = false
+light_color = Color(1, 0.25, 0.12, 1)
+light_energy = 2.2
+omni_range = 4.5

@@ -32,18 +32,27 @@ const EQUIPMENT_BASE_HEIGHT := {
 	"sensor": 1.0025,
 	"vision_sensor": 0.0,
 	"rgb_sensor": 0.0,
+	"metal_sensor": 0.0,
+	"checkweigher": 0.0,
 	"pusher": 0.0,
 	"stopper": 0.0,
 	"emitter": 0.0,
 	"remover": 0.0,
 	"stack_light": 0.0,
+	"alarm_beacon": 0.0,
 	"motor_fan": 0.0,
 	"pump": 0.0,
 	"water_tank": 0.0,
 	"solenoid_valve": 0.0,
 	"light_curtain": 0.0,
 	"reject_bin": 0.0,
+	"heating_oven": 0.0,
+	"stamping_press": 0.0,
+	"barcode_scanner": 0.0,
 	"cabinet": 0.0,
+	"pick_and_place": 0.0,
+	"auto_door": 0.0,
+	"vertical_lift": 0.0,
 	"prop_rack": 0.0,
 	"prop_barrier": 0.0,
 	"prop_barrel": 0.0,
@@ -85,6 +94,14 @@ var _touch_prev_pinch_dist := 0.0
 var _touch_prev_centroid := Vector2.ZERO
 var _is_touch_device := false
 var top_toolbar_panel: PanelContainer
+var edit_dock_panel: PanelContainer
+var placement_toast_panel: PanelContainer
+var placement_toast_label: Label
+var bottom_left_dock: PanelContainer
+var file_menu_button: MenuButton
+var clean_view_button: Button
+var clean_view_mode: bool = false
+var _pre_clean_io_visible: bool = false
 var desktop_info_pill: PanelContainer
 var io_status_scroll: ScrollContainer
 var mobile_cam_bar: PanelContainer
@@ -292,7 +309,7 @@ var ladder_status_label: Label
 var ladder_watch_label: Label
 var ladder_config_button: Button
 var plc_controller_option: OptionButton
-var edit_tools_row: HFlowContainer
+var edit_tools_row: HBoxContainer
 var edit_mode_button: Button
 var delete_tool_button: Button
 var _svg_icon_cache: Dictionary = {}
@@ -376,7 +393,7 @@ var _edit_grid_material: StandardMaterial3D
 
 func _ready() -> void:
 	random.randomize()
-	test_mode = "--smoke-test" in OS.get_cmdline_user_args()
+	test_mode = test_mode or ("--smoke-test" in OS.get_cmdline_user_args())
 	selection_material = StandardMaterial3D.new()
 	selection_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	selection_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -436,6 +453,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		)
 		get_viewport().set_input_as_handled()
 		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_H:
+		var focus_owner := get_viewport().gui_get_focus_owner()
+		if focus_owner == null or not (focus_owner is LineEdit or focus_owner is CodeEdit or focus_owner is TextEdit):
+			_toggle_clean_view()
+			get_viewport().set_input_as_handled()
+			return
 	if (event is InputEventMouseButton or event is InputEventMouseMotion) and event.device == InputEvent.DEVICE_ID_EMULATION:
 		return
 	if event is InputEventScreenTouch:
@@ -1343,7 +1366,7 @@ func _set_object_active_state(obj: Node3D, is_active: bool) -> void:
 		var area := obj.get_node_or_null("TransferArea")
 		if area != null:
 			area.set("active", is_active)
-	elif kind in ["sensor", "vision_sensor", "rgb_sensor"]:
+	elif kind in ["sensor", "vision_sensor", "rgb_sensor", "metal_sensor", "barcode_scanner"]:
 		obj.call("set_detected", is_active)
 	elif "active" in obj:
 		obj.set("active", is_active)
@@ -1489,51 +1512,26 @@ func _build_ui() -> void:
 
 	var panel := PanelContainer.new()
 	top_toolbar_panel = panel
-	panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	panel.offset_left = 12
+	panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	panel.grow_vertical = Control.GROW_DIRECTION_END
 	panel.offset_top = 10
-	panel.offset_right = -12
-	var background := _ui_stylebox(Color(0.063, 0.098, 0.137, 0.92), Color("294052"), 10, 1, 12, 6)
-	background.shadow_color = Color(0, 0, 0, 0.35)
-	background.shadow_size = 8
+	var background := _ui_stylebox(Color(0.055, 0.088, 0.125, 0.82), Color(0.24, 0.38, 0.48, 0.58), 12, 1, 10, 5)
+	background.shadow_color = Color(0, 0, 0, 0.25)
+	background.shadow_size = 6
 	panel.add_theme_stylebox_override("panel", background)
 	ui_root.add_child(panel)
 
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 5)
-	panel.add_child(column)
-
-	# Row 1: Brand + Primary Sim Controls + Live Status Pills
-	var toolbar := HFlowContainer.new()
-	toolbar.add_theme_constant_override("h_separation", 5)
-	toolbar.add_theme_constant_override("v_separation", 4)
-	column.add_child(toolbar)
-
-	var title := Label.new()
-	title.text = "FACTORY 3D"
-	title.add_theme_font_size_override("font_size", 14)
-	title.add_theme_color_override("font_color", Color("eef7fa"))
-	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	toolbar.add_child(title)
-
-	sandbox_label = _make_status_pill(toolbar, "Mode: RUN", Color("66e0a3"))
-	sandbox_label.add_theme_font_size_override("font_size", 11)
-	toolbar.add_child(_make_ui_divider())
-
-	edit_mode_button = Button.new()
-	edit_mode_button.text = "Edit"
-	edit_mode_button.icon = _make_svg_icon('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>')
-	edit_mode_button.custom_minimum_size = Vector2(64, 26)
-	edit_mode_button.add_theme_font_size_override("font_size", 11)
-	edit_mode_button.tooltip_text = "Enter Edit Mode"
-	edit_mode_button.pressed.connect(_enter_edit_mode)
-	toolbar.add_child(edit_mode_button)
+	# Compact Minimal Top Pill Row
+	var toolbar := HBoxContainer.new()
+	toolbar.add_theme_constant_override("separation", 5)
+	panel.add_child(toolbar)
 
 	start_button = Button.new()
 	start_button.text = ""
 	start_button.icon = _make_svg_icon('<polygon points="6 3 20 12 6 21 6 3"/>')
 	start_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	start_button.custom_minimum_size = Vector2(34, 26)
+	start_button.custom_minimum_size = Vector2(34, 28)
 	start_button.tooltip_text = "Run / Stop simulation"
 	_style_accent_button(start_button, "1e6b45", "278758", "3eb87a")
 	start_button.pressed.connect(
@@ -1543,17 +1541,8 @@ func _build_ui() -> void:
 				if not edit_mode:
 					sandbox_label.text = "Mode: STOP"
 			else:
-				_clear_preview()
-				edit_grid.visible = false
-				edit_mode = false
-				placement = "select"
-				if is_instance_valid(edit_tools_row):
-					edit_tools_row.visible = false
-				if is_instance_valid(edit_mode_button):
-					edit_mode_button.remove_theme_stylebox_override("normal")
-					edit_mode_button.remove_theme_stylebox_override("hover")
-					edit_mode_button.remove_theme_stylebox_override("pressed")
-					edit_mode_button.remove_theme_color_override("font_color")
+				if edit_mode:
+					_exit_edit_mode()
 				_set_running(true)
 				_update_cabinet_panel_visibility()
 				sandbox_label.text = "Mode: RUN",
@@ -1564,51 +1553,106 @@ func _build_ui() -> void:
 	reset_button.text = ""
 	reset_button.icon = _make_svg_icon('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>')
 	reset_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	reset_button.custom_minimum_size = Vector2(32, 26)
+	reset_button.custom_minimum_size = Vector2(30, 28)
 	reset_button.tooltip_text = "Reset simulation"
 	reset_button.pressed.connect(_reset_simulation)
 	toolbar.add_child(reset_button)
 
+	edit_mode_button = Button.new()
+	edit_mode_button.text = "Edit"
+	edit_mode_button.icon = _make_svg_icon('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>')
+	edit_mode_button.custom_minimum_size = Vector2(62, 28)
+	edit_mode_button.add_theme_font_size_override("font_size", 11)
+	edit_mode_button.tooltip_text = "Toggle Edit Mode"
+	edit_mode_button.pressed.connect(
+		func():
+			if edit_mode:
+				_exit_edit_mode()
+			else:
+				_enter_edit_mode(),
+	)
+	toolbar.add_child(edit_mode_button)
+
+	sandbox_label = _make_status_pill(toolbar, "Mode: RUN", Color("66e0a3"))
+	sandbox_label.add_theme_font_size_override("font_size", 11)
 	toolbar.add_child(_make_ui_divider())
 
-	var new_proj_btn := Button.new()
-	new_proj_btn.text = "New"
-	new_proj_btn.icon = _make_svg_icon('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/>')
-	new_proj_btn.custom_minimum_size = Vector2(62, 26)
-	new_proj_btn.add_theme_font_size_override("font_size", 11)
-	new_proj_btn.tooltip_text = "Create a new blank factory project"
-	new_proj_btn.pressed.connect(_on_new_project_pressed)
-	toolbar.add_child(new_proj_btn)
+	plc_controller_option = OptionButton.new()
+	plc_controller_option.add_item("PLC: OFF", 0)
+	plc_controller_option.add_item("PLC: Modbus", 1)
+	plc_controller_option.add_item("PLC: Ladder", 2)
+	plc_controller_option.custom_minimum_size = Vector2(106, 28)
+	plc_controller_option.add_theme_font_size_override("font_size", 11)
+	plc_controller_option.tooltip_text = "Select PLC controller mode (OFF / External Modbus / Internal Ladder)"
+	plc_controller_option.select(2 if soft_plc.enabled else (1 if ModbusTCP.enabled else 0))
+	plc_controller_option.item_selected.connect(
+		func(idx: int):
+			_set_controller_mode(idx, true),
+	)
+	toolbar.add_child(plc_controller_option)
 
-	var open_proj_btn := Button.new()
-	open_proj_btn.text = "Open"
-	open_proj_btn.icon = _make_svg_icon('<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>')
-	open_proj_btn.custom_minimum_size = Vector2(68, 26)
-	open_proj_btn.add_theme_font_size_override("font_size", 11)
-	open_proj_btn.tooltip_text = "Open a saved .pksfac factory project file"
-	open_proj_btn.pressed.connect(_on_open_project_pressed)
-	toolbar.add_child(open_proj_btn)
+	modbus_config_button = Button.new()
+	modbus_config_button.text = ""
+	modbus_config_button.icon = _make_svg_icon('<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>')
+	modbus_config_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	modbus_config_button.custom_minimum_size = Vector2(30, 28)
+	modbus_config_button.tooltip_text = "Modbus TCP Settings"
+	modbus_config_button.pressed.connect(
+		func():
+			_set_modbus_dialog_visible(
+				not modbus_dialog.visible if is_instance_valid(modbus_dialog) else true
+			),
+	)
+	toolbar.add_child(modbus_config_button)
 
-	var save_proj_btn := Button.new()
-	save_proj_btn.text = "Save"
-	save_proj_btn.icon = _make_svg_icon('<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>')
-	save_proj_btn.custom_minimum_size = Vector2(64, 26)
-	save_proj_btn.add_theme_font_size_override("font_size", 11)
-	save_proj_btn.tooltip_text = "Save current factory project (.pksfac)"
-	save_proj_btn.pressed.connect(_on_save_project_pressed)
-	toolbar.add_child(save_proj_btn)
+	ladder_config_button = Button.new()
+	ladder_config_button.text = ""
+	ladder_config_button.icon = _make_svg_icon('<path d="M8 3v18M16 3v18M8 8h8M8 13h8M8 18h8"/>')
+	ladder_config_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ladder_config_button.custom_minimum_size = Vector2(30, 28)
+	ladder_config_button.tooltip_text = "Ladder / IL Soft-PLC Editor"
+	ladder_config_button.pressed.connect(
+		func():
+			_set_ladder_dialog_visible(
+				not ladder_dialog.visible if is_instance_valid(ladder_dialog) else true
+			),
+	)
+	toolbar.add_child(ladder_config_button)
 
-	var save_as_proj_btn := Button.new()
-	save_as_proj_btn.text = "Save As"
-	save_as_proj_btn.custom_minimum_size = Vector2(68, 26)
-	save_as_proj_btn.add_theme_font_size_override("font_size", 11)
-	save_as_proj_btn.tooltip_text = "Save factory project to a new .pksfac file"
-	save_as_proj_btn.pressed.connect(_on_save_project_as_pressed)
-	toolbar.add_child(save_as_proj_btn)
+	toolbar.add_child(_make_ui_divider())
 
-	project_file_label = _make_status_pill(toolbar, "Unsaved", Color("9cb6c9"))
-	project_file_label.add_theme_font_size_override("font_size", 11)
-	project_file_label.tooltip_text = "Current project file"
+	file_menu_button = MenuButton.new()
+	file_menu_button.text = "File"
+	file_menu_button.icon = _make_svg_icon('<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>')
+	file_menu_button.flat = false
+	file_menu_button.custom_minimum_size = Vector2(62, 28)
+	file_menu_button.add_theme_font_size_override("font_size", 11)
+	file_menu_button.tooltip_text = "Project & Layout File (Unsaved)"
+	var file_popup := file_menu_button.get_popup()
+	file_popup.add_item("New Project", 0)
+	file_popup.add_item("Open Project (.pksfac)...", 1)
+	file_popup.add_item("Save Project", 2)
+	file_popup.add_item("Save Project As...", 3)
+	file_popup.add_separator()
+	file_popup.add_item("Quick Save Layout", 4)
+	file_popup.add_item("Quick Load Layout", 5)
+	file_popup.id_pressed.connect(
+		func(id: int):
+			match id:
+				0:
+					_on_new_project_pressed()
+				1:
+					_on_open_project_pressed()
+				2:
+					_on_save_project_pressed()
+				3:
+					_on_save_project_as_pressed()
+				4:
+					_save_layout(false)
+				5:
+					_load_layout(false)
+	)
+	toolbar.add_child(file_menu_button)
 
 	project_file_dialog = FileDialog.new()
 	project_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
@@ -1624,61 +1668,23 @@ func _build_ui() -> void:
 	new_project_confirm_dialog.confirmed.connect(_create_new_project)
 	ui_root.add_child(new_project_confirm_dialog)
 
-	toolbar.add_child(_make_ui_divider())
+	# Floating Bottom-Center Edit Dock (shown only in Edit Mode)
+	edit_dock_panel = PanelContainer.new()
+	edit_dock_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	edit_dock_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	edit_dock_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	edit_dock_panel.offset_bottom = -12
+	var edit_dock_style := _ui_stylebox(Color(0.055, 0.088, 0.125, 0.84), Color(0.24, 0.44, 0.58, 0.65), 12, 1, 8, 5)
+	edit_dock_style.shadow_color = Color(0, 0, 0, 0.28)
+	edit_dock_style.shadow_size = 6
+	edit_dock_panel.add_theme_stylebox_override("panel", edit_dock_style)
+	edit_dock_panel.visible = false
+	ui_root.add_child(edit_dock_panel)
 
-	modbus_config_button = Button.new()
-	modbus_config_button.text = "Modbus"
-	modbus_config_button.icon = _make_svg_icon('<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>')
-	modbus_config_button.custom_minimum_size = Vector2(78, 26)
-	modbus_config_button.add_theme_font_size_override("font_size", 11)
-	modbus_config_button.tooltip_text = "Configure Modbus TCP server & I/O mapping"
-	modbus_config_button.pressed.connect(
-		func():
-			_set_modbus_dialog_visible(
-				not modbus_dialog.visible if is_instance_valid(modbus_dialog) else true
-			),
-	)
-	toolbar.add_child(modbus_config_button)
-
-	ladder_config_button = Button.new()
-	ladder_config_button.text = "Ladder"
-	ladder_config_button.icon = _make_svg_icon('<path d="M8 3v18M16 3v18M8 8h8M8 13h8M8 18h8"/>')
-	ladder_config_button.custom_minimum_size = Vector2(78, 26)
-	ladder_config_button.add_theme_font_size_override("font_size", 11)
-	ladder_config_button.tooltip_text = "Open IEC 61131-3 Ladder / IL Soft-PLC editor"
-	ladder_config_button.pressed.connect(
-		func():
-			_set_ladder_dialog_visible(
-				not ladder_dialog.visible if is_instance_valid(ladder_dialog) else true
-			),
-	)
-	toolbar.add_child(ladder_config_button)
-
-	plc_controller_option = OptionButton.new()
-	plc_controller_option.add_item("PLC: OFF", 0)
-	plc_controller_option.add_item("PLC: Modbus", 1)
-	plc_controller_option.add_item("PLC: Ladder", 2)
-	plc_controller_option.custom_minimum_size = Vector2(114, 26)
-	plc_controller_option.add_theme_font_size_override("font_size", 11)
-	plc_controller_option.tooltip_text = "Select PLC controller mode (OFF / External Modbus / Internal Ladder)"
-	plc_controller_option.select(2 if soft_plc.enabled else (1 if ModbusTCP.enabled else 0))
-	plc_controller_option.item_selected.connect(
-		func(idx: int):
-			_set_controller_mode(idx, true),
-	)
-	toolbar.add_child(plc_controller_option)
-
-	var toolbar_spacer := Control.new()
-	toolbar_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	toolbar_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	toolbar.add_child(toolbar_spacer)
-
-	# Row 2: Placement, Transform, Layout & Workspace Tools (shown only in Edit Mode)
-	edit_tools_row = HFlowContainer.new()
-	edit_tools_row.add_theme_constant_override("h_separation", 5)
-	edit_tools_row.add_theme_constant_override("v_separation", 4)
+	edit_tools_row = HBoxContainer.new()
+	edit_tools_row.add_theme_constant_override("separation", 5)
 	edit_tools_row.visible = false
-	column.add_child(edit_tools_row)
+	edit_dock_panel.add_child(edit_tools_row)
 
 	var add_object_button := Button.new()
 	add_object_button.text = "Add"
@@ -1730,30 +1736,10 @@ func _build_ui() -> void:
 
 	edit_tools_row.add_child(_make_ui_divider())
 
-	var save_btn := Button.new()
-	save_btn.text = ""
-	save_btn.icon = _make_svg_icon('<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>')
-	save_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	save_btn.custom_minimum_size = Vector2(32, 26)
-	save_btn.tooltip_text = "Save layout"
-	save_btn.pressed.connect(func(): _save_layout(false))
-	edit_tools_row.add_child(save_btn)
-
-	var load_btn := Button.new()
-	load_btn.text = ""
-	load_btn.icon = _make_svg_icon('<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>')
-	load_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	load_btn.custom_minimum_size = Vector2(32, 26)
-	load_btn.tooltip_text = "Load layout"
-	load_btn.pressed.connect(func(): _load_layout(false))
-	edit_tools_row.add_child(load_btn)
-
-	edit_tools_row.add_child(_make_ui_divider())
-
 	floor_dialog_button = Button.new()
 	floor_dialog_button.text = "%d×%d" % [workspace_width, workspace_depth]
 	floor_dialog_button.icon = _make_svg_icon('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/><path d="M15 3v18"/>')
-	floor_dialog_button.custom_minimum_size = Vector2(72, 26)
+	floor_dialog_button.custom_minimum_size = Vector2(68, 26)
 	floor_dialog_button.add_theme_font_size_override("font_size", 11)
 	floor_dialog_button.tooltip_text = "Configure Workspace Size, Grid & Environment"
 	floor_dialog_button.pressed.connect(
@@ -1764,42 +1750,79 @@ func _build_ui() -> void:
 	)
 	edit_tools_row.add_child(floor_dialog_button)
 
-	# Bottom-left sound toggle + keyboard shortcut hint pill
+	edit_tools_row.add_child(_make_ui_divider())
+
+	var done_edit_btn := Button.new()
+	done_edit_btn.text = "Done"
+	done_edit_btn.custom_minimum_size = Vector2(58, 26)
+	done_edit_btn.add_theme_font_size_override("font_size", 11)
+	done_edit_btn.tooltip_text = "Exit Edit Mode"
+	_style_accent_button(done_edit_btn, "1e6b45", "278758", "3eb87a")
+	done_edit_btn.pressed.connect(_exit_edit_mode)
+	edit_tools_row.add_child(done_edit_btn)
+
+	# Floating Placement Toast above Edit Dock
+	placement_toast_panel = PanelContainer.new()
+	placement_toast_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	placement_toast_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	placement_toast_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	placement_toast_panel.offset_bottom = -58
+	placement_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	placement_toast_panel.add_theme_stylebox_override(
+		"panel",
+		_ui_stylebox(Color(0.055, 0.088, 0.125, 0.84), Color(0.24, 0.44, 0.58, 0.65), 10, 1, 10, 4),
+	)
+	placement_toast_panel.visible = false
+	ui_root.add_child(placement_toast_panel)
+
+	placement_toast_label = Label.new()
+	placement_toast_label.text = "Click to place • Q/E rotate • Right-click / Esc cancel"
+	placement_toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	placement_toast_label.add_theme_font_size_override("font_size", 11)
+	placement_toast_label.add_theme_color_override("font_color", Color("cfe8f5"))
+	placement_toast_panel.add_child(placement_toast_label)
+
+	# Minimal Bottom-Left Floating Glass Icon Dock
+	bottom_left_dock = PanelContainer.new()
+	bottom_left_dock.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	bottom_left_dock.offset_left = 12
+	bottom_left_dock.offset_bottom = -12
+	bottom_left_dock.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	bottom_left_dock.add_theme_stylebox_override(
+		"panel",
+		_ui_stylebox(Color(0.055, 0.088, 0.125, 0.78), Color(0.24, 0.38, 0.48, 0.55), 10, 1, 5, 4),
+	)
+	ui_root.add_child(bottom_left_dock)
+
 	var bottom_left_bar := HBoxContainer.new()
-	bottom_left_bar.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	bottom_left_bar.offset_left = 14
-	bottom_left_bar.offset_top = -42
-	bottom_left_bar.offset_bottom = -12
-	bottom_left_bar.add_theme_constant_override("separation", 8)
-	bottom_left_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ui_root.add_child(bottom_left_bar)
+	bottom_left_bar.add_theme_constant_override("separation", 4)
+	bottom_left_dock.add_child(bottom_left_bar)
+
+	status_toggle_button = Button.new()
+	status_toggle_button.text = ""
+	status_toggle_button.icon = _make_svg_icon('<path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>')
+	status_toggle_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	status_toggle_button.custom_minimum_size = Vector2(30, 28)
+	status_toggle_button.tooltip_text = "Toggle Object Status / I/O Panel"
+	status_toggle_button.pressed.connect(_toggle_io_status_panel)
+	bottom_left_bar.add_child(status_toggle_button)
 
 	sound_toggle_button = Button.new()
 	sound_toggle_button.text = ""
 	sound_toggle_button.icon = _make_svg_icon('<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>')
 	sound_toggle_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sound_toggle_button.custom_minimum_size = Vector2(34, 30)
-	sound_toggle_button.tooltip_text = "Mute or unmute factory machine audio"
+	sound_toggle_button.custom_minimum_size = Vector2(30, 28)
+	sound_toggle_button.tooltip_text = "Mute / Unmute Factory Audio"
 	_style_accent_button(sound_toggle_button, "1b4f6e", "23668f", "3b8cb8")
 	sound_toggle_button.pressed.connect(_toggle_sound)
 	bottom_left_bar.add_child(sound_toggle_button)
 
-	status_toggle_button = Button.new()
-	status_toggle_button.text = "Status"
-	status_toggle_button.icon = _make_svg_icon('<path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>')
-	status_toggle_button.custom_minimum_size = Vector2(74, 30)
-	status_toggle_button.add_theme_font_size_override("font_size", 11)
-	status_toggle_button.tooltip_text = "Show or hide OBJECT STATUS panel"
-	_style_accent_button(status_toggle_button, "1b4f6e", "23668f", "3b8cb8")
-	status_toggle_button.pressed.connect(_toggle_io_status_panel)
-	bottom_left_bar.add_child(status_toggle_button)
-
 	npc_toggle_button = Button.new()
-	npc_toggle_button.text = "NPCs"
+	npc_toggle_button.text = ""
 	npc_toggle_button.icon = _make_svg_icon('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>')
-	npc_toggle_button.custom_minimum_size = Vector2(68, 30)
-	npc_toggle_button.add_theme_font_size_override("font_size", 11)
-	npc_toggle_button.tooltip_text = "Configure Factory NPCs"
+	npc_toggle_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	npc_toggle_button.custom_minimum_size = Vector2(30, 28)
+	npc_toggle_button.tooltip_text = "Factory NPC Settings"
 	_style_accent_button(npc_toggle_button, "1b4f6e", "23668f", "3b8cb8")
 	npc_toggle_button.pressed.connect(
 		func():
@@ -1810,12 +1833,11 @@ func _build_ui() -> void:
 	bottom_left_bar.add_child(npc_toggle_button)
 
 	help_button = Button.new()
-	help_button.text = "Guide"
+	help_button.text = ""
 	help_button.icon = _make_svg_icon('<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>')
-	help_button.custom_minimum_size = Vector2(72, 30)
-	help_button.add_theme_font_size_override("font_size", 11)
-	help_button.tooltip_text = "User Guide & Example Projects (F1)"
-	_style_accent_button(help_button, "1b4f6e", "23668f", "3b8cb8")
+	help_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	help_button.custom_minimum_size = Vector2(30, 28)
+	help_button.tooltip_text = "User Guide & Examples (F1)"
 	help_button.pressed.connect(
 		func():
 			_set_help_dialog_visible(
@@ -1824,21 +1846,14 @@ func _build_ui() -> void:
 	)
 	bottom_left_bar.add_child(help_button)
 
-	var info_pill := PanelContainer.new()
-	desktop_info_pill = info_pill
-	info_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	info_pill.add_theme_stylebox_override(
-		"panel",
-		_ui_stylebox(Color(0.063, 0.098, 0.137, 0.82), Color("233747"), 8, 1, 12, 4),
-	)
-	bottom_left_bar.add_child(info_pill)
-
-	var info := Label.new()
-	info.text = "X/Y: floor  |  Z: PgUp/PgDn  |  Drag: move  |  Shift+Drag: rotate Z  |  Q/E: rotate  |  Esc: cancel"
-	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	info.add_theme_font_size_override("font_size", 12)
-	info.add_theme_color_override("font_color", Color("9cb3c4"))
-	info_pill.add_child(info)
+	clean_view_button = Button.new()
+	clean_view_button.text = ""
+	clean_view_button.icon = _make_svg_icon('<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>')
+	clean_view_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	clean_view_button.custom_minimum_size = Vector2(30, 28)
+	clean_view_button.tooltip_text = "Clean View — Hide/Show UI (H)"
+	clean_view_button.pressed.connect(_toggle_clean_view)
+	bottom_left_bar.add_child(clean_view_button)
 
 	axis_gizmo = Control.new()
 	axis_gizmo.name = "WorldAxisGizmo"
@@ -1865,29 +1880,47 @@ func _build_ui() -> void:
 	_build_help_dialog(ui_root)
 
 
+func _make_panel_close_button(on_pressed: Callable) -> Button:
+	var btn := Button.new()
+	btn.text = "×"
+	btn.custom_minimum_size = Vector2(22, 22)
+	btn.add_theme_font_size_override("font_size", 13)
+	btn.tooltip_text = "Close panel"
+	btn.pressed.connect(on_pressed)
+	return btn
+
+
 func _build_io_status_panel(ui_root: Control) -> void:
 	io_status_panel = PanelContainer.new()
 	io_status_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	io_status_panel.offset_left = 14
-	io_status_panel.offset_top = 114
-	io_status_panel.offset_right = 384
-	var style := _ui_stylebox(Color(0.063, 0.098, 0.137, 0.88), Color("294052"), 10, 1, 10, 10)
+	io_status_panel.offset_left = 12
+	io_status_panel.offset_top = 64
+	io_status_panel.offset_right = 328
+	var style := _ui_stylebox(Color(0.055, 0.088, 0.125, 0.78), Color(0.24, 0.38, 0.48, 0.55), 12, 1, 10, 10)
 	io_status_panel.add_theme_stylebox_override("panel", style)
+	io_status_panel.visible = false
 	ui_root.add_child(io_status_panel)
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 6)
 	io_status_panel.add_child(vbox)
 
+	var header_row := HBoxContainer.new()
+	header_row.add_theme_constant_override("separation", 6)
+	vbox.add_child(header_row)
+
 	var header := Label.new()
 	header.text = "OBJECT STATUS"
+	header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_theme_font_size_override("font_size", 11)
 	header.add_theme_color_override("font_color", Color("7ea7c2"))
-	vbox.add_child(header)
+	header_row.add_child(header)
+
+	header_row.add_child(_make_panel_close_button(_toggle_io_status_panel))
 
 	var scroll := ScrollContainer.new()
 	io_status_scroll = scroll
-	scroll.custom_minimum_size = Vector2(356, 460)
+	scroll.custom_minimum_size = Vector2(300, 460)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	vbox.add_child(scroll)
 
@@ -1997,20 +2030,36 @@ func _on_viewport_resized() -> void:
 	var vp := get_viewport().get_visible_rect().size
 	var compact := _is_compact_viewport()
 	_update_camera_for_viewport()
-	if is_instance_valid(desktop_info_pill):
-		desktop_info_pill.visible = not compact and not _is_touch_device
-	var top_y := (top_toolbar_panel.offset_top + top_toolbar_panel.size.y + 8.0) if is_instance_valid(top_toolbar_panel) else 114.0
+	if is_instance_valid(top_toolbar_panel):
+		var min_w := top_toolbar_panel.get_combined_minimum_size().x
+		top_toolbar_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+		top_toolbar_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		top_toolbar_panel.grow_vertical = Control.GROW_DIRECTION_END
+		top_toolbar_panel.offset_top = 10.0
+		var bar_w := minf(min_w, maxf(240.0, vp.x - 20.0))
+		top_toolbar_panel.offset_left = -bar_w * 0.5
+		top_toolbar_panel.offset_right = bar_w * 0.5
+	if is_instance_valid(edit_dock_panel):
+		var dock_min_w := edit_dock_panel.get_combined_minimum_size().x
+		edit_dock_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+		edit_dock_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		edit_dock_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		edit_dock_panel.offset_bottom = -12.0
+		var dock_w := minf(dock_min_w, maxf(220.0, vp.x - 20.0))
+		edit_dock_panel.offset_left = -dock_w * 0.5
+		edit_dock_panel.offset_right = dock_w * 0.5
+	var top_y := (top_toolbar_panel.offset_top + maxf(top_toolbar_panel.size.y, top_toolbar_panel.get_combined_minimum_size().y) + 10.0) if is_instance_valid(top_toolbar_panel) else 64.0
 	if is_instance_valid(mobile_cam_bar):
-		mobile_cam_bar.offset_top = maxf(64.0, top_y)
+		mobile_cam_bar.offset_top = maxf(54.0, top_y)
 		mobile_cam_bar.offset_right = -12.0
-		mobile_cam_bar.visible = compact or _is_touch_device or OS.has_feature("web")
+		mobile_cam_bar.visible = (not clean_view_mode) and (compact or _is_touch_device or OS.has_feature("web"))
 	if is_instance_valid(io_status_panel):
-		var io_w := clampf(370.0, 240.0, maxf(240.0, vp.x - 28.0))
+		var io_w := clampf(316.0, 230.0, maxf(230.0, vp.x - 24.0))
 		io_status_panel.offset_left = 12.0
-		io_status_panel.offset_top = maxf(64.0, top_y)
+		io_status_panel.offset_top = maxf(54.0, top_y)
 		io_status_panel.offset_right = 12.0 + io_w
 		if is_instance_valid(io_status_scroll):
-			var max_h := clampf(vp.y - io_status_panel.offset_top - 86.0, 140.0, 460.0)
+			var max_h := clampf(vp.y - io_status_panel.offset_top - 124.0, 120.0, 440.0)
 			io_status_scroll.custom_minimum_size = Vector2(maxf(200.0, io_w - 22.0), max_h)
 	_fit_centered_dialog(help_dialog, 720.0, 560.0)
 	_fit_centered_dialog(object_dialog, 640.0, 560.0)
@@ -2028,7 +2077,7 @@ func _toggle_io_status_panel() -> void:
 		return
 	io_status_panel.visible = not io_status_panel.visible
 	if is_instance_valid(status_toggle_button):
-		status_toggle_button.text = "Status"
+		status_toggle_button.text = ""
 		if io_status_panel.visible:
 			_style_accent_button(status_toggle_button, "1b4f6e", "23668f", "3b8cb8")
 		else:
@@ -2039,6 +2088,73 @@ func _toggle_io_status_panel() -> void:
 	if io_status_panel.visible:
 		_refresh_io_status_list()
 	_save_settings()
+
+
+func _toggle_clean_view() -> void:
+	clean_view_mode = not clean_view_mode
+	if clean_view_mode:
+		_pre_clean_io_visible = is_instance_valid(io_status_panel) and io_status_panel.visible
+		if is_instance_valid(top_toolbar_panel):
+			top_toolbar_panel.visible = false
+		if is_instance_valid(edit_dock_panel):
+			edit_dock_panel.visible = false
+		if is_instance_valid(placement_toast_panel):
+			placement_toast_panel.visible = false
+		if is_instance_valid(io_status_panel):
+			io_status_panel.visible = false
+		if is_instance_valid(transform_panel):
+			transform_panel.visible = false
+		if is_instance_valid(force_panel):
+			force_panel.visible = false
+		if is_instance_valid(mobile_cam_bar):
+			mobile_cam_bar.visible = false
+		if is_instance_valid(axis_gizmo):
+			axis_gizmo.visible = false
+		if is_instance_valid(cabinet_layer):
+			cabinet_layer.visible = false
+		if is_instance_valid(status_toggle_button):
+			status_toggle_button.visible = false
+		if is_instance_valid(sound_toggle_button):
+			sound_toggle_button.visible = false
+		if is_instance_valid(npc_toggle_button):
+			npc_toggle_button.visible = false
+		if is_instance_valid(help_button):
+			help_button.visible = false
+		if is_instance_valid(clean_view_button):
+			_style_accent_button(clean_view_button, "1b4f6e", "23668f", "3b8cb8")
+			clean_view_button.tooltip_text = "Show UI (H)"
+	else:
+		if is_instance_valid(top_toolbar_panel):
+			top_toolbar_panel.visible = true
+		if is_instance_valid(status_toggle_button):
+			status_toggle_button.visible = true
+		if is_instance_valid(sound_toggle_button):
+			sound_toggle_button.visible = true
+		if is_instance_valid(npc_toggle_button):
+			npc_toggle_button.visible = true
+		if is_instance_valid(help_button):
+			help_button.visible = true
+		if is_instance_valid(edit_dock_panel):
+			edit_dock_panel.visible = edit_mode
+		if is_instance_valid(placement_toast_panel):
+			placement_toast_panel.visible = edit_mode and placement != "select"
+		if is_instance_valid(axis_gizmo):
+			axis_gizmo.visible = edit_mode and not running
+		if is_instance_valid(io_status_panel):
+			io_status_panel.visible = _pre_clean_io_visible
+			if _pre_clean_io_visible:
+				_refresh_io_status_list()
+		if is_instance_valid(cabinet_layer):
+			cabinet_layer.visible = true
+		if is_instance_valid(clean_view_button):
+			clean_view_button.remove_theme_stylebox_override("normal")
+			clean_view_button.remove_theme_stylebox_override("hover")
+			clean_view_button.remove_theme_stylebox_override("pressed")
+			clean_view_button.remove_theme_color_override("font_color")
+			clean_view_button.tooltip_text = "Clean View — Hide/Show UI (H)"
+		_refresh_transform_controls()
+		_update_cabinet_panel_visibility()
+		_on_viewport_resized()
 
 
 func _set_label_if_changed(lbl: Label, txt: String, col: Color = Color.TRANSPARENT) -> void:
@@ -2114,7 +2230,7 @@ func _apply_npc_settings() -> void:
 		npc.set("sound_enabled", npc_sound_enabled)
 	if is_instance_valid(npc_toggle_button):
 		var any_on := npcs_enabled and (npc_operator_enabled or npc_tester_enabled or npc_safety_enabled or npc_maintenance_enabled or npc_qc_enabled)
-		npc_toggle_button.text = "NPCs"
+		npc_toggle_button.text = ""
 		if any_on:
 			_style_accent_button(npc_toggle_button, "1b4f6e", "23668f", "3b8cb8")
 		else:
@@ -2537,7 +2653,7 @@ func _update_cabinet_panel_visibility() -> void:
 		is_instance_valid(selected_object)
 		and str(selected_object.get_meta("kind", "")) == "cabinet"
 	)
-	cabinet_panel.visible = has_selected_cabinet
+	cabinet_panel.visible = has_selected_cabinet and not clean_view_mode
 	if cabinet_panel.visible:
 		var vp_w := get_viewport().get_visible_rect().size.x if get_viewport() != null else 1280.0
 		if edit_mode and vp_w >= 560.0:
@@ -2600,22 +2716,29 @@ func _object_io_color(obj: Node3D) -> Color:
 	if has_i:
 		return Color("f0c44d") # Discrete Input (DI / %IX)
 	var kind := str(obj.get_meta("kind", ""))
-	if kind in ["sensor", "vision_sensor", "rgb_sensor", "light_curtain"]:
+	if kind in ["sensor", "vision_sensor", "rgb_sensor", "light_curtain", "metal_sensor", "barcode_scanner"]:
 		return Color("8b7d4b") # Unassigned Input
 	if kind in [
 		"conveyor",
 		"conveyor_short",
+		"checkweigher",
 		"turn",
 		"pusher",
 		"stopper",
 		"emitter",
 		"remover",
 		"stack_light",
+		"alarm_beacon",
 		"motor_fan",
 		"pump",
 		"water_tank",
 		"solenoid_valve",
 		"reject_bin",
+		"heating_oven",
+		"stamping_press",
+		"pick_and_place",
+		"auto_door",
+		"vertical_lift",
 	]:
 		return Color("4b7a8c") # Unassigned Coil/Actuator
 	return Color("8aa0b0")
@@ -3022,6 +3145,57 @@ func _refresh_io_status_list() -> void:
 				next_in_txt,
 				Color("f0c44d") if (i_addr >= 0 or ir_addr >= 0) else Color("687c8c"),
 			)
+		elif kind in ["checkweigher", "heating_oven"]:
+			var hr_addr := int(obj.get_meta("modbus_holding_reg", -1))
+			var ir_addr := int(obj.get_meta("modbus_input_reg", -1))
+			var next_coil_txt := "-"
+			if c_addr >= 0 and hr_addr >= 0:
+				next_coil_txt = "%s/%s" % [
+					_format_iec_address(c_addr, "QX"),
+					_format_word_address(hr_addr, "QW"),
+				]
+			elif c_addr >= 0:
+				next_coil_txt = _format_iec_address(c_addr, "QX")
+			elif hr_addr >= 0:
+				next_coil_txt = _format_word_address(hr_addr, "QW")
+			_set_label_if_changed(
+				coil_lbl,
+				next_coil_txt,
+				Color("4fd18b") if (c_addr >= 0 or hr_addr >= 0) else Color("687c8c"),
+			)
+			var next_in_txt := "-"
+			if i_addr >= 0 and ir_addr >= 0:
+				next_in_txt = "%s/%s" % [
+					_format_iec_address(i_addr, "IX"),
+					_format_word_address(ir_addr, "IW"),
+				]
+			elif ir_addr >= 0:
+				next_in_txt = _format_word_address(ir_addr, "IW")
+			elif i_addr >= 0:
+				next_in_txt = _format_iec_address(i_addr, "IX")
+			_set_label_if_changed(
+				input_lbl,
+				next_in_txt,
+				Color("f0c44d") if (i_addr >= 0 or ir_addr >= 0) else Color("687c8c"),
+			)
+		elif kind == "barcode_scanner":
+			var ir_addr := int(obj.get_meta("modbus_input_reg", -1))
+			_set_label_if_changed(coil_lbl, "-", Color("687c8c"))
+			var next_in_txt := "-"
+			if i_addr >= 0 and ir_addr >= 0:
+				next_in_txt = "%s/%s" % [
+					_format_iec_address(i_addr, "IX"),
+					_format_word_address(ir_addr, "IW"),
+				]
+			elif ir_addr >= 0:
+				next_in_txt = _format_word_address(ir_addr, "IW")
+			elif i_addr >= 0:
+				next_in_txt = _format_iec_address(i_addr, "IX")
+			_set_label_if_changed(
+				input_lbl,
+				next_in_txt,
+				Color("f0c44d") if (i_addr >= 0 or ir_addr >= 0) else Color("687c8c"),
+			)
 		elif kind == "cabinet":
 			_set_label_if_changed(coil_lbl, "-", Color("687c8c"))
 			_set_label_if_changed(input_lbl, "-", Color("687c8c"))
@@ -3089,6 +3263,9 @@ func _refresh_io_status_list() -> void:
 		var tag := "FORCED" if obj.has_meta("forced_active") else (
 			"ACTIVE" if is_active else "DEACTIVE"
 		)
+		var col := Color("f7d070") if obj.has_meta("forced_active") else (
+			Color("66e0a3") if is_active else Color("8aa0b0")
+		)
 		if kind == "vision_sensor" and not obj.has_meta("forced_active"):
 			var det_id := int(obj.get("detected_id"))
 			var det_name := "BOX" if det_id == 1 else ("CRATE" if det_id == 2 else ("NG" if det_id == 3 else "NONE"))
@@ -3105,9 +3282,47 @@ func _refresh_io_status_list() -> void:
 				1 if bool(obj.get("mid_level")) else 0,
 				1 if bool(obj.get("high_level")) else 0,
 			]
-		var col := Color("f7d070") if obj.has_meta("forced_active") else (
-			Color("66e0a3") if is_active else Color("8aa0b0")
-		)
+		elif kind == "checkweigher" and not obj.has_meta("forced_active"):
+			var wg := int(obj.get("weight_grams"))
+			var is_over := bool(obj.get("overweight"))
+			var has_item := bool(obj.get("item_present"))
+			tag = "%dg OVER" % wg if is_over else ("%dg OK" % wg if has_item else "%dg" % wg)
+			col = Color("ff6b6b") if is_over else (Color("66e0a3") if (has_item or is_active) else Color("8aa0b0"))
+		elif kind == "metal_sensor" and not obj.has_meta("forced_active"):
+			tag = "METAL" if is_active else "CLEAR"
+		elif kind == "alarm_beacon" and not obj.has_meta("forced_active"):
+			tag = "ALARM!" if is_active else "IDLE"
+			if is_active:
+				col = Color("ff6b6b")
+		elif kind == "heating_oven" and not obj.has_meta("forced_active"):
+			var tc := float(obj.get("temperature_c"))
+			var is_ot := bool(obj.get("over_temp"))
+			tag = "%.1fC HOT!" % tc if is_ot else "%.1fC" % tc
+			col = Color("ff6b6b") if is_ot else (Color("ffae42") if is_active else Color("8aa0b0"))
+		elif kind == "stamping_press" and not obj.has_meta("forced_active"):
+			tag = "P%d H%d D%d" % [
+				1 if bool(obj.get("part_present")) else 0,
+				1 if bool(obj.get("ram_home")) else 0,
+				1 if bool(obj.get("cycle_done")) else 0,
+			]
+		elif kind == "barcode_scanner" and not obj.has_meta("forced_active"):
+			var sku := int(obj.get("scanned_sku"))
+			tag = ("SKU:%d" % sku) if sku > 0 else "IDLE"
+			if sku == 999:
+				col = Color("ff6b6b")
+		elif kind == "pick_and_place" and not obj.has_meta("forced_active"):
+			tag = "%s %s%s" % [
+				"EXT" if bool(obj.get("at_x_ext")) else "HOM",
+				"DN" if bool(obj.get("at_z_down")) else "UP",
+				" GRIP" if bool(obj.get("part_gripped")) else "",
+			]
+		elif kind == "auto_door" and not obj.has_meta("forced_active"):
+			var obs := bool(obj.get("obstacle_detected"))
+			tag = "BLOCKED!" if obs else ("OPEN" if bool(obj.get("is_open")) else ("CLOSED" if bool(obj.get("is_closed")) else "MOVING"))
+			if obs:
+				col = Color("ff6b6b")
+		elif kind == "vertical_lift" and not obj.has_meta("forced_active"):
+			tag = "L1 TOP" if bool(obj.get("at_top")) else ("L0 BOT" if bool(obj.get("at_bottom")) else "%.1fm" % float(obj.get("lift_height")))
 		_set_label_if_changed(state_lbl, tag, col)
 
 
@@ -3121,7 +3336,7 @@ func _build_force_panel(ui_root: Control) -> void:
 	force_panel.offset_right = -16
 	force_panel.offset_bottom = -46
 	force_panel.custom_minimum_size = Vector2(264, 0)
-	var style := _ui_stylebox(Color(0.063, 0.098, 0.137, 0.92), Color("294052"), 12, 1, 12, 12)
+	var style := _ui_stylebox(Color(0.055, 0.088, 0.125, 0.82), Color("294052"), 12, 1, 12, 12)
 	style.shadow_color = Color(0, 0, 0, 0.35)
 	style.shadow_size = 8
 	force_panel.add_theme_stylebox_override("panel", style)
@@ -3132,11 +3347,18 @@ func _build_force_panel(ui_root: Control) -> void:
 	vbox.add_theme_constant_override("separation", 8)
 	force_panel.add_child(vbox)
 
+	var force_header := HBoxContainer.new()
+	force_header.add_theme_constant_override("separation", 6)
+	vbox.add_child(force_header)
+
 	force_title = Label.new()
 	force_title.text = "FORCE I/O"
+	force_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	force_title.add_theme_font_size_override("font_size", 14)
 	force_title.add_theme_color_override("font_color", Color("eef7fa"))
-	vbox.add_child(force_title)
+	force_header.add_child(force_title)
+
+	force_header.add_child(_make_panel_close_button(func(): _set_selection(null)))
 
 	force_item_option = OptionButton.new()
 	force_item_option.visible = false
@@ -3340,17 +3562,20 @@ func _clear_object_force(obj: Node3D) -> void:
 			return
 	if obj.has_meta("forced_active"):
 		obj.remove_meta("forced_active")
-	if kind in ["pusher", "stopper", "emitter", "remover", "cabinet", "stack_light", "motor_fan", "pump", "water_tank", "solenoid_valve", "reject_bin"]:
+	if kind in ["pusher", "stopper", "emitter", "remover", "cabinet", "stack_light", "alarm_beacon", "motor_fan", "pump", "water_tank", "solenoid_valve", "reject_bin", "heating_oven", "stamping_press", "pick_and_place", "auto_door", "vertical_lift"]:
 		obj.set("plc_mode", plc_mode)
 		if not plc_mode:
-			obj.set("active", false)
+			if kind in ["pick_and_place", "auto_door", "vertical_lift"]:
+				obj.call("reset_commands")
+			else:
+				obj.set("active", false)
 	elif kind == "turn":
 		var area := obj.get_node_or_null("TransferArea")
 		if area != null:
 			area.set("plc_mode", plc_mode)
 			if not plc_mode:
 				area.set("active", false)
-	elif kind in ["conveyor", "conveyor_short"] and obj is StaticBody3D:
+	elif kind in ["conveyor", "conveyor_short", "checkweigher"] and obj is StaticBody3D:
 		_apply_conveyor_speed(obj as StaticBody3D)
 	_refresh_boxes_freeze()
 	_refresh_cabinet_hud()
@@ -3375,14 +3600,14 @@ func _refresh_boxes_freeze() -> void:
 func _apply_object_force(obj: Node3D, value: bool) -> void:
 	var kind := str(obj.get_meta("kind", ""))
 	match kind:
-		"conveyor", "conveyor_short":
+		"conveyor", "conveyor_short", "checkweigher":
 			obj.set("active", value)
 		"turn":
 			var area := obj.get_node_or_null("TransferArea")
 			if area != null:
 				area.set("plc_mode", true)
 				area.set("active", value)
-		"pusher", "stopper", "emitter", "remover", "motor_fan", "pump", "water_tank", "solenoid_valve", "reject_bin":
+		"pusher", "stopper", "emitter", "remover", "motor_fan", "pump", "water_tank", "solenoid_valve", "reject_bin", "alarm_beacon", "heating_oven", "stamping_press":
 			obj.set("plc_mode", true)
 			obj.set("active", value)
 		"cabinet", "stack_light":
@@ -3391,7 +3616,10 @@ func _apply_object_force(obj: Node3D, value: bool) -> void:
 			obj.set("lamp_yellow_on", value)
 			obj.set("lamp_red_on", value)
 			obj.set("active", value)
-		"sensor", "vision_sensor", "rgb_sensor":
+		"pick_and_place", "auto_door", "vertical_lift":
+			obj.set("plc_mode", true)
+			obj.call("set_force_state", value)
+		"sensor", "vision_sensor", "rgb_sensor", "metal_sensor", "barcode_scanner":
 			obj.call("set_detected", value)
 
 
@@ -3400,7 +3628,7 @@ func _refresh_force_panel() -> void:
 		return
 	var sel_kind := str(selected_object.get_meta("kind", "")) if is_instance_valid(selected_object) else ""
 	var show_force := (
-		(not edit_mode) and is_instance_valid(selected_object)
+		(not clean_view_mode) and (not edit_mode) and is_instance_valid(selected_object)
 		and selected_object.is_in_group("sandbox_objects")
 		and (sel_kind not in PRODUCT_KINDS)
 		and (sel_kind not in PROP_KINDS)
@@ -3630,7 +3858,7 @@ func _bake_object_thumbnails_async() -> void:
 			var center_y := (hr.x + hr.y) * 0.5
 			if kind in PRODUCT_KINDS:
 				center_y = 0.32 if kind == "box" else 0.16
-			elif kind in ["conveyor", "conveyor_short", "turn"]:
+			elif kind in ["conveyor", "conveyor_short", "checkweigher", "turn"]:
 				center_y = 0.72
 			var span := maxf(maxf(fp.x, fp.y), hr.y - hr.x)
 			var cam_dist := clampf(span * 1.15, 1.35, 7.2)
@@ -3638,6 +3866,8 @@ func _bake_object_thumbnails_async() -> void:
 				cam_dist = 6.2
 			elif kind == "conveyor_short":
 				cam_dist = 3.1
+			elif kind == "checkweigher":
+				cam_dist = 2.6
 			var cam_pos := Vector3(cam_dist * 0.72, center_y + cam_dist * 0.55, cam_dist * 0.78)
 			cam.look_at_from_position(cam_pos, Vector3(0.0, center_y, 0.0), Vector3.UP)
 			vp.render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -4706,7 +4936,9 @@ func _build_object_dialog(ui_root: Control) -> void:
 			[
 				["Conveyor Belt", "9.0m straight belt", "conveyor"],
 				["Short Conveyor (3m)", "3.0m compact belt", "conveyor_short"],
+				["Checkweigher (2m)", "Weighing belt (Coil, DI, IW grams)", "checkweigher"],
 				["Turn Table", "90° pop-up transfer", "turn"],
+				["Vertical Lift (2-Lvl)", "2-level belt elevator (3 Coils, 3 DIs)", "vertical_lift"],
 				["Box Emitter", "Spawns boxes when active", "emitter"],
 				["Box Remover", "Removes boxes at belt end", "remover"],
 				["Reject Bin", "Compact chute for pusher", "reject_bin"],
@@ -4718,6 +4950,8 @@ func _build_object_dialog(ui_root: Control) -> void:
 				["Photo Sensor", "Optical beam detector", "sensor"],
 				["Vision Sensor", "Detects box type (All/Box/Crate)", "vision_sensor"],
 				["RGB Sensor", "Detects box color (ID 1..6)", "rgb_sensor"],
+				["Metal Sensor", "Inductive metal detector (metal/workpiece)", "metal_sensor"],
+				["Barcode Scanner", "Laser SKU gate (DI + IW 101..106)", "barcode_scanner"],
 				["Light Curtain", "Safety beam (boxes & NPCs)", "light_curtain"],
 			],
 		],
@@ -4726,6 +4960,9 @@ func _build_object_dialog(ui_root: Control) -> void:
 			[
 				["Pusher", "Pneumatic diverter", "pusher"],
 				["Pneumatic Stopper", "Queue gate before turn", "stopper"],
+				["Heating Oven", "Thermal tunnel (Coil, DI, IW °Cx10, QW %)", "heating_oven"],
+				["Stamping Press", "Pneumatic press (Coil, 3 DIs: Pos/Home/Done)", "stamping_press"],
+				["Pick & Place Arm", "2-axis X-Z gantry + vacuum (3 Coils, 5 DIs)", "pick_and_place"],
 				["Motor Fan", "Industrial cooling fan (1 coil)", "motor_fan"],
 				["Centrifugal Pump", "Industrial fluid pump (1 coil)", "pump"],
 				["Water Tank", "Tank + L/M/H sensors + Pump + Outlet Valve", "water_tank"],
@@ -4736,6 +4973,8 @@ func _build_object_dialog(ui_root: Control) -> void:
 			"CONTROL & SIGNAL",
 			[
 				["Stack Light", "3-color signal tower (3 coils)", "stack_light"],
+				["Alarm Beacon", "Rotating strobe + 3D siren (1 coil)", "alarm_beacon"],
+				["Auto Roller Door", "Motorized safety door (2 Coils, 3 DIs)", "auto_door"],
 				["Control Cabinet", "Buttons, stack light & gauge", "cabinet"],
 			],
 		],
@@ -5575,27 +5814,34 @@ func _auto_map_modbus_iec() -> void:
 		if kind in [
 			"conveyor",
 			"conveyor_short",
+			"checkweigher",
 			"turn",
 			"pusher",
 			"stopper",
 			"emitter",
 			"remover",
 			"stack_light",
+			"alarm_beacon",
 			"motor_fan",
 			"pump",
 			"water_tank",
 			"solenoid_valve",
 			"reject_bin",
+			"heating_oven",
+			"stamping_press",
+			"pick_and_place",
+			"auto_door",
+			"vertical_lift",
 		]:
 			obj.set_meta("modbus_coil", next_coil)
-			next_coil += 3 if kind == "stack_light" else 1
-		if kind in ["sensor", "vision_sensor", "rgb_sensor", "stopper", "water_tank", "light_curtain"]:
+			next_coil += 3 if kind in ["stack_light", "pick_and_place", "vertical_lift"] else (2 if kind == "auto_door" else 1)
+		if kind in ["sensor", "vision_sensor", "rgb_sensor", "metal_sensor", "stopper", "water_tank", "light_curtain", "checkweigher", "heating_oven", "stamping_press", "barcode_scanner", "pick_and_place", "auto_door", "vertical_lift"]:
 			obj.set_meta("modbus_input", next_input)
-			next_input += 3 if kind == "water_tank" else 1
-		if kind in ["vision_sensor", "rgb_sensor", "water_tank"]:
+			next_input += 5 if kind == "pick_and_place" else (3 if kind in ["water_tank", "stamping_press", "auto_door", "vertical_lift"] else 1)
+		if kind in ["vision_sensor", "rgb_sensor", "water_tank", "checkweigher", "heating_oven", "barcode_scanner"]:
 			obj.set_meta("modbus_input_reg", next_ir)
 			next_ir += 1
-		if kind in ["vision_sensor", "rgb_sensor"]:
+		if kind in ["vision_sensor", "rgb_sensor", "checkweigher", "heating_oven"]:
 			obj.set_meta("modbus_holding_reg", next_hr)
 			next_hr += 1
 	_refresh_modbus_dialog()
@@ -5801,17 +6047,24 @@ func _refresh_modbus_dialog() -> void:
 		var has_coil := kind in [
 			"conveyor",
 			"conveyor_short",
+			"checkweigher",
 			"turn",
 			"pusher",
 			"stopper",
 			"emitter",
 			"remover",
 			"stack_light",
+			"alarm_beacon",
 			"motor_fan",
 			"pump",
 			"water_tank",
 			"solenoid_valve",
 			"reject_bin",
+			"heating_oven",
+			"stamping_press",
+			"pick_and_place",
+			"auto_door",
+			"vertical_lift",
 		]
 		coil_edit.editable = has_coil
 		coil_edit.placeholder_text = "%QX0.0" if has_coil else "-"
@@ -5832,7 +6085,7 @@ func _refresh_modbus_dialog() -> void:
 						"QX",
 					)
 					_refresh_modbus_conflict_warning()
-					if kind in ["stack_light", "cabinet"]:
+					if kind in ["stack_light", "pick_and_place", "auto_door", "vertical_lift", "cabinet"]:
 						_refresh_modbus_dialog.call_deferred(),
 			)
 		modbus_io_grid.add_child(coil_edit)
@@ -5840,7 +6093,7 @@ func _refresh_modbus_dialog() -> void:
 		var input_edit := LineEdit.new()
 		input_edit.custom_minimum_size.x = 130
 		input_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var has_input := kind in ["sensor", "vision_sensor", "rgb_sensor", "stopper", "water_tank", "light_curtain"]
+		var has_input := kind in ["sensor", "vision_sensor", "rgb_sensor", "metal_sensor", "stopper", "water_tank", "light_curtain", "checkweigher", "heating_oven", "stamping_press", "barcode_scanner", "pick_and_place", "auto_door", "vertical_lift"]
 		input_edit.editable = has_input
 		input_edit.placeholder_text = "%IX0.0" if has_input else "-"
 		input_edit.text = _format_iec_address(int(obj.get_meta("modbus_input", -1)), "IX") if has_input else ("-" if kind == "cabinet" else "")
@@ -5860,7 +6113,7 @@ func _refresh_modbus_dialog() -> void:
 						"IX",
 					)
 					_refresh_modbus_conflict_warning()
-					if kind in ["water_tank", "cabinet"]:
+					if kind in ["water_tank", "stamping_press", "pick_and_place", "auto_door", "vertical_lift", "cabinet"]:
 						_refresh_modbus_dialog.call_deferred(),
 			)
 		modbus_io_grid.add_child(input_edit)
@@ -5881,6 +6134,53 @@ func _refresh_modbus_dialog() -> void:
 		elif kind in ["vision_sensor", "rgb_sensor"]:
 			_add_modbus_word_subrow(obj, "  |- Out Word (IR)", "modbus_input_reg", "IW", false)
 			_add_modbus_word_subrow(obj, "  |- Cmd Word (HR)", "modbus_holding_reg", "QW", true)
+		elif kind == "checkweigher":
+			_add_modbus_word_subrow(obj, "  |- Weight g (IR)", "modbus_input_reg", "IW", false)
+			_add_modbus_word_subrow(obj, "  |- Limit g (HR)", "modbus_holding_reg", "QW", true)
+		elif kind == "heating_oven":
+			_add_modbus_word_subrow(obj, "  |- Temp x10 (IR)", "modbus_input_reg", "IW", false)
+			_add_modbus_word_subrow(obj, "  |- Power % (HR)", "modbus_holding_reg", "QW", true)
+		elif kind == "stamping_press":
+			var base_in := int(obj.get_meta("modbus_input", -1))
+			for idx in range(3):
+				var press_names := ["Part In Pos", "Ram Home", "Cycle Done"]
+				var ix_txt := _format_iec_address(base_in + idx, "IX") if base_in >= 0 else "-"
+				_add_modbus_subrow_label("  |- " + press_names[idx], "DI +%d" % idx, "-", ix_txt)
+		elif kind == "barcode_scanner":
+			_add_modbus_word_subrow(obj, "  |- SKU ID (IR)", "modbus_input_reg", "IW", false)
+		elif kind == "pick_and_place":
+			var base_coil := int(obj.get_meta("modbus_coil", -1))
+			var pp_coils := ["Move X", "Move Z", "Vacuum Grab"]
+			for idx in range(3):
+				var qx_txt := _format_iec_address(base_coil + idx, "QX") if base_coil >= 0 else "-"
+				_add_modbus_subrow_label("  |- " + pp_coils[idx], "DO +%d" % idx, qx_txt, "-")
+			var base_in := int(obj.get_meta("modbus_input", -1))
+			var pp_ins := ["X Home", "X Ext", "Z Up", "Z Down", "Part Gripped"]
+			for idx in range(5):
+				var ix_txt := _format_iec_address(base_in + idx, "IX") if base_in >= 0 else "-"
+				_add_modbus_subrow_label("  |- " + pp_ins[idx], "DI +%d" % idx, "-", ix_txt)
+		elif kind == "auto_door":
+			var base_coil := int(obj.get_meta("modbus_coil", -1))
+			var door_coils := ["Open Door", "Close Door"]
+			for idx in range(2):
+				var qx_txt := _format_iec_address(base_coil + idx, "QX") if base_coil >= 0 else "-"
+				_add_modbus_subrow_label("  |- " + door_coils[idx], "DO +%d" % idx, qx_txt, "-")
+			var base_in := int(obj.get_meta("modbus_input", -1))
+			var door_ins := ["Fully Open", "Fully Closed", "Obstacle"]
+			for idx in range(3):
+				var ix_txt := _format_iec_address(base_in + idx, "IX") if base_in >= 0 else "-"
+				_add_modbus_subrow_label("  |- " + door_ins[idx], "DI +%d" % idx, "-", ix_txt)
+		elif kind == "vertical_lift":
+			var base_coil := int(obj.get_meta("modbus_coil", -1))
+			var lift_coils := ["Lift Up", "Lift Down", "Lift Belt"]
+			for idx in range(3):
+				var qx_txt := _format_iec_address(base_coil + idx, "QX") if base_coil >= 0 else "-"
+				_add_modbus_subrow_label("  |- " + lift_coils[idx], "DO +%d" % idx, qx_txt, "-")
+			var base_in := int(obj.get_meta("modbus_input", -1))
+			var lift_ins := ["At Bottom", "At Top", "Part On Lift"]
+			for idx in range(3):
+				var ix_txt := _format_iec_address(base_in + idx, "IX") if base_in >= 0 else "-"
+				_add_modbus_subrow_label("  |- " + lift_ins[idx], "DI +%d" % idx, "-", ix_txt)
 		elif kind == "cabinet":
 			var dyn_slots: Array = obj.get("dynamic_slots") if "dynamic_slots" in obj else []
 			for slot_item in dyn_slots:
@@ -6112,7 +6412,7 @@ func _build_transform_controls(ui_root: Control) -> void:
 	transform_panel.offset_bottom = -46
 	transform_panel.custom_minimum_size = Vector2(284, 0)
 	var panel_style := _ui_stylebox(
-		Color(0.063, 0.098, 0.137, 0.92),
+		Color(0.055, 0.088, 0.125, 0.82),
 		Color("294052"),
 		12,
 		1,
@@ -6137,9 +6437,14 @@ func _build_transform_controls(ui_root: Control) -> void:
 	column.add_theme_constant_override("separation", 6)
 	transform_scroll.add_child(column)
 	transform_column = column
+	var transform_header := HBoxContainer.new()
+	transform_header.add_theme_constant_override("separation", 6)
+	column.add_child(transform_header)
 	transform_title = Label.new()
 	transform_title.text = "OBJECT CONTROLS"
-	column.add_child(transform_title)
+	transform_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	transform_header.add_child(transform_title)
+	transform_header.add_child(_make_panel_close_button(func(): _set_selection(null)))
 	transform_value = Label.new()
 	column.add_child(transform_value)
 	var move_row := HBoxContainer.new()
@@ -6573,7 +6878,7 @@ func _refresh_transform_controls() -> void:
 		edit_mode and is_instance_valid(selected_object)
 		and selected_object.is_in_group("sandbox_objects")
 	)
-	transform_panel.visible = active
+	transform_panel.visible = active and not clean_view_mode
 	_refresh_force_panel()
 	if is_instance_valid(delete_tool_button):
 		delete_tool_button.disabled = not (active and not selected_object.has_meta("base_id"))
@@ -6599,6 +6904,8 @@ func _refresh_transform_controls() -> void:
 		var is_conveyor: bool = str(selected_object.get_meta("kind")) in [
 			"conveyor",
 			"conveyor_short",
+			"checkweigher",
+			"vertical_lift",
 		]
 		conveyor_speed_row.visible = is_conveyor
 		if is_conveyor and is_instance_valid(conveyor_speed_input):
@@ -6649,27 +6956,43 @@ func _refresh_transform_controls() -> void:
 		var has_coil: bool = kind_str in [
 			"conveyor",
 			"conveyor_short",
+			"checkweigher",
 			"turn",
 			"pusher",
 			"stopper",
 			"emitter",
 			"remover",
 			"stack_light",
+			"alarm_beacon",
 			"motor_fan",
 			"pump",
 			"water_tank",
 			"solenoid_valve",
 			"reject_bin",
+			"heating_oven",
+			"stamping_press",
+			"pick_and_place",
+			"auto_door",
+			"vertical_lift",
 		]
 		var has_input: bool = kind_str in [
 			"sensor",
 			"vision_sensor",
 			"rgb_sensor",
+			"metal_sensor",
 			"stopper",
 			"water_tank",
+			"light_curtain",
+			"checkweigher",
+			"heating_oven",
+			"stamping_press",
+			"barcode_scanner",
+			"pick_and_place",
+			"auto_door",
+			"vertical_lift",
 		]
-		var has_input_reg := is_word_sensor or kind_str == "water_tank"
-		var has_holding_reg := is_word_sensor
+		var has_input_reg := is_word_sensor or kind_str in ["water_tank", "checkweigher", "heating_oven", "barcode_scanner"]
+		var has_holding_reg := is_word_sensor or kind_str in ["checkweigher", "heating_oven"]
 		var c_addr := int(selected_object.get_meta("modbus_coil", -1))
 		var i_addr := int(selected_object.get_meta("modbus_input", -1))
 		var ir_addr := int(selected_object.get_meta("modbus_input_reg", -1))
@@ -6914,10 +7237,14 @@ func _clear_modbus_field(meta_key: String, field: LineEdit) -> void:
 
 func _modbus_addr_span(obj: Node3D, meta_key: String) -> int:
 	var kind := str(obj.get_meta("kind", ""))
-	if meta_key == "modbus_input" and kind == "water_tank":
+	if meta_key == "modbus_input" and kind == "pick_and_place":
+		return 5
+	if meta_key == "modbus_input" and kind in ["water_tank", "stamping_press", "auto_door", "vertical_lift"]:
 		return 3
-	if meta_key == "modbus_coil" and kind == "stack_light":
+	if meta_key == "modbus_coil" and kind in ["stack_light", "pick_and_place", "vertical_lift"]:
 		return 3
+	if meta_key == "modbus_coil" and kind == "auto_door":
+		return 2
 	if kind == "cabinet" and meta_key in ["modbus_coil", "modbus_input"]:
 		var dir_match := "coil" if meta_key == "modbus_coil" else "input"
 		var cnt := 0
@@ -7034,11 +7361,13 @@ func _commit_word_field(meta_key: String, field: LineEdit, prefix: String) -> vo
 func _on_conveyor_speed_changed(value: float) -> void:
 	if not edit_mode or not is_instance_valid(selected_object):
 		return
-	if selected_object.get_meta("kind") not in ["conveyor", "conveyor_short"]:
+	if selected_object.get_meta("kind") not in ["conveyor", "conveyor_short", "checkweigher", "vertical_lift"]:
 		return
 	selected_object.set_meta("configured_speed", value)
 	if selected_object is StaticBody3D:
 		_apply_conveyor_speed(selected_object as StaticBody3D)
+	elif "speed" in selected_object:
+		selected_object.set("speed", value)
 	_save_settings()
 
 
@@ -7181,20 +7510,28 @@ func _support_surface_y(pos: Vector3, allow_pallet: bool = true) -> float:
 	var top := floor_body.position.y + 0.125
 	for object in get_tree().get_nodes_in_group("sandbox_objects"):
 		var kind: String = object.get_meta("kind", "")
-		if kind not in ["conveyor", "conveyor_short", "turn", "pallet"]:
+		if kind not in ["conveyor", "conveyor_short", "checkweigher", "turn", "pallet", "vertical_lift"]:
 			continue
 		if kind == "pallet" and not allow_pallet:
 			continue
 		var center: Vector3 = object.get_meta("grid_position")
 		var size := _object_footprint(object)
 		if absf(pos.x - center.x) <= size.x * 0.5 and absf(pos.z - center.z) <= size.y * 0.5:
-			var collision_name := "BeltCollision" if kind in ["conveyor", "conveyor_short"] else (
-				"PalletCollision" if kind == "pallet" else "TurnCollision"
-			)
-			var collision := object.get_node_or_null(collision_name) as CollisionShape3D
-			if collision != null:
-				var half_h: float = (collision.shape as BoxShape3D).size.y * 0.5 if collision.shape is BoxShape3D else 0.125
-				top = maxf(top, object.position.y + collision.position.y + half_h)
+			if kind == "vertical_lift":
+				var carriage := object.get_node_or_null("CarriageBody") as Node3D
+				var collision := object.get_node_or_null("CarriageBody/BeltCollision") as CollisionShape3D
+				if collision != null:
+					var cy := carriage.position.y if carriage != null else 0.0
+					var half_h: float = (collision.shape as BoxShape3D).size.y * 0.5 if collision.shape is BoxShape3D else 0.125
+					top = maxf(top, object.position.y + cy + collision.position.y + half_h)
+			else:
+				var collision_name := "BeltCollision" if kind in ["conveyor", "conveyor_short", "checkweigher"] else (
+					"PalletCollision" if kind == "pallet" else "TurnCollision"
+				)
+				var collision := object.get_node_or_null(collision_name) as CollisionShape3D
+				if collision != null:
+					var half_h: float = (collision.shape as BoxShape3D).size.y * 0.5 if collision.shape is BoxShape3D else 0.125
+					top = maxf(top, object.position.y + collision.position.y + half_h)
 	return top
 
 
@@ -7337,16 +7674,21 @@ func _apply_plc_mode(enabled: bool, save_cfg: bool = true) -> void:
 	_refresh_cabinet_hud()
 	for obj in get_tree().get_nodes_in_group("sandbox_objects"):
 		var kind := str(obj.get_meta("kind", ""))
-		if kind in ["pusher", "stopper", "emitter", "remover", "cabinet", "stack_light", "motor_fan", "pump", "water_tank", "solenoid_valve", "reject_bin"]:
+		if kind in ["pusher", "stopper", "emitter", "remover", "cabinet", "stack_light", "alarm_beacon", "motor_fan", "pump", "water_tank", "solenoid_valve", "reject_bin", "heating_oven", "stamping_press", "pick_and_place", "auto_door", "vertical_lift"]:
 			obj.set("plc_mode", plc_mode)
 			if not plc_mode and kind != "cabinet":
 				if obj.has_meta("forced_active"):
-					obj.set("active", bool(obj.get_meta("forced_active")))
+					if kind in ["pick_and_place", "auto_door", "vertical_lift"]:
+						obj.call("set_force_state", bool(obj.get_meta("forced_active")))
+					else:
+						obj.set("active", bool(obj.get_meta("forced_active")))
 				else:
 					if kind == "stack_light":
 						obj.set("lamp_green_on", false)
 						obj.set("lamp_yellow_on", false)
 						obj.set("lamp_red_on", false)
+					elif kind in ["pick_and_place", "auto_door", "vertical_lift"]:
+						obj.call("reset_commands")
 					else:
 						obj.set("active", false)
 		elif kind == "turn":
@@ -7368,7 +7710,7 @@ func _save_settings() -> void:
 	cfg.set_value(
 		"ui",
 		"io_status_visible",
-		io_status_panel.visible if is_instance_valid(io_status_panel) else true,
+		(_pre_clean_io_visible if clean_view_mode else io_status_panel.visible) if is_instance_valid(io_status_panel) else false,
 	)
 	cfg.set_value("ui", "npcs_enabled", npcs_enabled)
 	cfg.set_value("ui", "npc_operator_enabled", npc_operator_enabled)
@@ -7417,14 +7759,16 @@ func _save_settings() -> void:
 		var key := obj.name
 		cfg.set_value("objects", key + "_coil", int(obj.get_meta("modbus_coil", -1)))
 		cfg.set_value("objects", key + "_input", int(obj.get_meta("modbus_input", -1)))
-		if kind in ["vision_sensor", "rgb_sensor"]:
+		if kind in ["vision_sensor", "rgb_sensor", "checkweigher", "heating_oven"]:
 			cfg.set_value("objects", key + "_input_reg", int(obj.get_meta("modbus_input_reg", -1)))
 			cfg.set_value(
 				"objects",
 				key + "_holding_reg",
 				int(obj.get_meta("modbus_holding_reg", -1)),
 			)
-		if kind in ["conveyor", "conveyor_short"]:
+		elif kind == "barcode_scanner":
+			cfg.set_value("objects", key + "_input_reg", int(obj.get_meta("modbus_input_reg", -1)))
+		if kind in ["conveyor", "conveyor_short", "checkweigher", "vertical_lift"]:
 			cfg.set_value(
 				"objects",
 				key + "_speed",
@@ -7508,7 +7852,7 @@ func _load_settings() -> void:
 	if is_instance_valid(plc_controller_option):
 		plc_controller_option.select(2 if soft_plc.enabled else (1 if ModbusTCP.enabled else 0))
 
-	var status_vis := bool(cfg.get_value("ui", "io_status_visible", true))
+	var status_vis := bool(cfg.get_value("ui", "io_status_visible", false))
 	if is_instance_valid(io_status_panel) and io_status_panel.visible != status_vis:
 		_toggle_io_status_panel()
 
@@ -7571,7 +7915,7 @@ func _load_settings() -> void:
 			var i_val := int(cfg.get_value("objects", key + "_input", -1))
 			if i_val >= 0 or int(obj.get_meta("modbus_input", -1)) < 0:
 				obj.set_meta("modbus_input", i_val)
-		if kind in ["vision_sensor", "rgb_sensor"]:
+		if kind in ["vision_sensor", "rgb_sensor", "checkweigher", "heating_oven"]:
 			if cfg.has_section_key("objects", key + "_input_reg"):
 				var ir_val := int(cfg.get_value("objects", key + "_input_reg", -1))
 				if ir_val >= 0 or int(obj.get_meta("modbus_input_reg", -1)) < 0:
@@ -7580,13 +7924,21 @@ func _load_settings() -> void:
 				var hr_val := int(cfg.get_value("objects", key + "_holding_reg", -1))
 				if hr_val >= 0 or int(obj.get_meta("modbus_holding_reg", -1)) < 0:
 					obj.set_meta("modbus_holding_reg", hr_val)
-		if kind in ["conveyor", "conveyor_short"] and cfg.has_section_key("objects", key + "_speed"):
+		elif kind == "barcode_scanner":
+			if cfg.has_section_key("objects", key + "_input_reg"):
+				var ir_val := int(cfg.get_value("objects", key + "_input_reg", -1))
+				if ir_val >= 0 or int(obj.get_meta("modbus_input_reg", -1)) < 0:
+					obj.set_meta("modbus_input_reg", ir_val)
+		if kind in ["conveyor", "conveyor_short", "checkweigher", "vertical_lift"] and cfg.has_section_key("objects", key + "_speed"):
+			var saved_spd := float(cfg.get_value("objects", key + "_speed", BELT_SPEED))
 			obj.set_meta(
 				"configured_speed",
-				float(cfg.get_value("objects", key + "_speed", BELT_SPEED)),
+				saved_spd,
 			)
 			if obj is StaticBody3D:
 				_apply_conveyor_speed(obj as StaticBody3D)
+			elif "speed" in obj:
+				obj.set("speed", saved_spd)
 		elif kind == "cabinet":
 			if cfg.has_section_key("objects", key + "_input_reg"):
 				var cab_ir := int(cfg.get_value("objects", key + "_input_reg", -1))
@@ -7617,19 +7969,22 @@ func _clear_all_forces() -> void:
 		if obj.has_meta("forced_active"):
 			obj.remove_meta("forced_active")
 		var kind := str(obj.get_meta("kind", ""))
-		if kind in ["pusher", "stopper", "emitter", "remover", "cabinet", "stack_light", "motor_fan", "pump", "water_tank", "solenoid_valve", "reject_bin"]:
+		if kind in ["pusher", "stopper", "emitter", "remover", "cabinet", "stack_light", "alarm_beacon", "motor_fan", "pump", "water_tank", "solenoid_valve", "reject_bin", "heating_oven", "stamping_press", "pick_and_place", "auto_door", "vertical_lift"]:
 			obj.set("plc_mode", plc_mode)
-			if not plc_mode and kind != "cabinet":
-				if obj.has_meta("forced_active"):
-					obj.set("active", bool(obj.get_meta("forced_active")))
-				else:
-					if kind == "stack_light":
-						obj.set("lamp_green_on", false)
-						obj.set("lamp_yellow_on", false)
-						obj.set("lamp_red_on", false)
+			if kind in ["pick_and_place", "auto_door", "vertical_lift"]:
+				obj.call("reset_commands")
+			else:
+				if not plc_mode and kind != "cabinet":
+					if obj.has_meta("forced_active"):
+						obj.set("active", bool(obj.get_meta("forced_active")))
 					else:
-						obj.set("active", false)
-			obj.set("active", false)
+						if kind == "stack_light":
+							obj.set("lamp_green_on", false)
+							obj.set("lamp_yellow_on", false)
+							obj.set("lamp_red_on", false)
+						else:
+							obj.set("active", false)
+				obj.set("active", false)
 			if kind == "cabinet" and obj.has_method("clear_all_item_forces"):
 				obj.call("clear_all_item_forces")
 		elif kind == "turn":
@@ -7637,7 +7992,7 @@ func _clear_all_forces() -> void:
 			if area != null:
 				area.set("plc_mode", plc_mode)
 				area.set("active", false)
-		elif kind in ["conveyor", "conveyor_short"]:
+		elif kind in ["conveyor", "conveyor_short", "checkweigher"]:
 			obj.set("active", false)
 
 
@@ -7678,7 +8033,7 @@ func _sync_modbus_io() -> void:
 		var coil_addr := int(obj.get_meta("modbus_coil", -1))
 		var input_addr := int(obj.get_meta("modbus_input", -1))
 		# Always publish Discrete Inputs & Input Registers even when held
-		if kind in ["sensor", "vision_sensor", "rgb_sensor", "light_curtain"] and input_addr >= 0:
+		if kind in ["sensor", "vision_sensor", "rgb_sensor", "light_curtain", "metal_sensor", "barcode_scanner"] and input_addr >= 0:
 			ModbusTCP.set_discrete_input(input_addr, bool(obj.get("active")))
 		elif kind == "water_tank":
 			if input_addr >= 0:
@@ -7688,6 +8043,33 @@ func _sync_modbus_io() -> void:
 			var wt_ir := int(obj.get_meta("modbus_input_reg", -1))
 			if wt_ir >= 0:
 				ModbusTCP.set_input_register(wt_ir, int(obj.get("level_percent")))
+		elif kind == "checkweigher":
+			if input_addr >= 0:
+				ModbusTCP.set_discrete_input(input_addr, bool(obj.get("item_present")))
+			var cw_ir := int(obj.get_meta("modbus_input_reg", -1))
+			if cw_ir >= 0:
+				ModbusTCP.set_input_register(cw_ir, int(obj.get("weight_grams")))
+			var cw_hr := int(obj.get_meta("modbus_holding_reg", -1))
+			if plc_mode and cw_hr >= 0:
+				var lim := ModbusTCP.get_holding_register(cw_hr)
+				if lim > 0:
+					obj.set("weight_limit_g", lim)
+		elif kind == "heating_oven":
+			if input_addr >= 0:
+				ModbusTCP.set_discrete_input(input_addr, bool(obj.get("over_temp")))
+			var ho_ir := int(obj.get_meta("modbus_input_reg", -1))
+			if ho_ir >= 0:
+				ModbusTCP.set_input_register(ho_ir, int(obj.get("temp_x10")))
+			var ho_hr := int(obj.get_meta("modbus_holding_reg", -1))
+			if plc_mode and ho_hr >= 0:
+				var pwr := ModbusTCP.get_holding_register(ho_hr)
+				if pwr > 0:
+					obj.set("heater_power_pct", clampi(pwr, 1, 100))
+		elif kind == "stamping_press":
+			if input_addr >= 0:
+				ModbusTCP.set_discrete_input(input_addr, bool(obj.get("part_present")))
+				ModbusTCP.set_discrete_input(input_addr + 1, bool(obj.get("ram_home")))
+				ModbusTCP.set_discrete_input(input_addr + 2, bool(obj.get("cycle_done")))
 		if kind in ["vision_sensor", "rgb_sensor"]:
 			var ir_addr := int(obj.get_meta("modbus_input_reg", -1))
 			if ir_addr >= 0:
@@ -7709,8 +8091,26 @@ func _sync_modbus_io() -> void:
 						obj.set("detect_color", cmd_color)
 						if selected_object == obj and is_instance_valid(rgb_mode_option):
 							rgb_mode_option.select(cmd_color)
+		elif kind == "barcode_scanner":
+			var ir_addr := int(obj.get_meta("modbus_input_reg", -1))
+			if ir_addr >= 0:
+				ModbusTCP.set_input_register(ir_addr, int(obj.get("scanned_sku")))
 		elif kind == "stopper" and input_addr >= 0:
 			ModbusTCP.set_discrete_input(input_addr, bool(obj.get("part_at_gate")))
+		elif kind == "pick_and_place" and input_addr >= 0:
+			ModbusTCP.set_discrete_input(input_addr, bool(obj.get("at_x_home")))
+			ModbusTCP.set_discrete_input(input_addr + 1, bool(obj.get("at_x_ext")))
+			ModbusTCP.set_discrete_input(input_addr + 2, bool(obj.get("at_z_up")))
+			ModbusTCP.set_discrete_input(input_addr + 3, bool(obj.get("at_z_down")))
+			ModbusTCP.set_discrete_input(input_addr + 4, bool(obj.get("part_gripped")))
+		elif kind == "auto_door" and input_addr >= 0:
+			ModbusTCP.set_discrete_input(input_addr, bool(obj.get("is_open")))
+			ModbusTCP.set_discrete_input(input_addr + 1, bool(obj.get("is_closed")))
+			ModbusTCP.set_discrete_input(input_addr + 2, bool(obj.get("obstacle_detected")))
+		elif kind == "vertical_lift" and input_addr >= 0:
+			ModbusTCP.set_discrete_input(input_addr, bool(obj.get("at_bottom")))
+			ModbusTCP.set_discrete_input(input_addr + 1, bool(obj.get("at_top")))
+			ModbusTCP.set_discrete_input(input_addr + 2, bool(obj.get("part_on_lift")))
 		elif kind == "stack_light":
 			if coil_addr >= 0:
 				obj.set("lamp_green_on", ModbusTCP.get_coil(coil_addr))
@@ -7755,14 +8155,25 @@ func _sync_modbus_io() -> void:
 			_apply_object_force(obj, bool(obj.get_meta("forced_active")))
 			continue
 		match kind:
-			"conveyor", "conveyor_short":
+			"conveyor", "conveyor_short", "checkweigher":
 				obj.set("active", running and coil_addr >= 0 and ModbusTCP.get_coil(coil_addr))
 			"turn":
 				var area := obj.get_node_or_null("TransferArea")
 				if area != null:
 					area.set("active", running and coil_addr >= 0 and ModbusTCP.get_coil(coil_addr))
-			"pusher", "emitter", "motor_fan", "pump", "water_tank", "solenoid_valve", "remover", "reject_bin", "stopper":
+			"pusher", "emitter", "motor_fan", "pump", "water_tank", "solenoid_valve", "remover", "reject_bin", "stopper", "alarm_beacon", "heating_oven", "stamping_press":
 				obj.set("active", running and coil_addr >= 0 and ModbusTCP.get_coil(coil_addr))
+			"pick_and_place":
+				obj.set("move_x", running and coil_addr >= 0 and ModbusTCP.get_coil(coil_addr))
+				obj.set("move_z", running and coil_addr >= 0 and ModbusTCP.get_coil(coil_addr + 1))
+				obj.set("grab", running and coil_addr >= 0 and ModbusTCP.get_coil(coil_addr + 2))
+			"auto_door":
+				obj.set("cmd_open", running and coil_addr >= 0 and ModbusTCP.get_coil(coil_addr))
+				obj.set("cmd_close", running and coil_addr >= 0 and ModbusTCP.get_coil(coil_addr + 1))
+			"vertical_lift":
+				obj.set("cmd_up", running and coil_addr >= 0 and ModbusTCP.get_coil(coil_addr))
+				obj.set("cmd_down", running and coil_addr >= 0 and ModbusTCP.get_coil(coil_addr + 1))
+				obj.set("belt_active", running and coil_addr >= 0 and ModbusTCP.get_coil(coil_addr + 2))
 
 
 func _reset_simulation() -> void:
@@ -7782,8 +8193,12 @@ func _reset_simulation() -> void:
 func _enter_edit_mode() -> void:
 	_clear_preview()
 	edit_mode = true
+	if is_instance_valid(edit_dock_panel):
+		edit_dock_panel.visible = not clean_view_mode
 	if is_instance_valid(edit_tools_row):
 		edit_tools_row.visible = true
+	if is_instance_valid(placement_toast_panel):
+		placement_toast_panel.visible = false
 	if is_instance_valid(edit_mode_button):
 		_style_accent_button(edit_mode_button, "1b4f6e", "23668f", "3b8cb8")
 	edit_grid.visible = show_edit_grid
@@ -7791,11 +8206,39 @@ func _enter_edit_mode() -> void:
 	rotating_object = false
 	placement = "select"
 	_set_running(false)
-	axis_gizmo.visible = true
+	if is_instance_valid(axis_gizmo):
+		axis_gizmo.visible = not clean_view_mode
 	_restore_placed_products()
 	sandbox_label.text = "Edit: select"
 	_refresh_transform_controls()
 	_update_cabinet_panel_visibility()
+	_on_viewport_resized.call_deferred()
+
+
+func _exit_edit_mode() -> void:
+	_clear_preview()
+	edit_grid.visible = false
+	edit_mode = false
+	placement = "select"
+	dragging_object = false
+	rotating_object = false
+	if is_instance_valid(edit_dock_panel):
+		edit_dock_panel.visible = false
+	if is_instance_valid(edit_tools_row):
+		edit_tools_row.visible = false
+	if is_instance_valid(placement_toast_panel):
+		placement_toast_panel.visible = false
+	if is_instance_valid(axis_gizmo):
+		axis_gizmo.visible = false
+	if is_instance_valid(edit_mode_button):
+		edit_mode_button.remove_theme_stylebox_override("normal")
+		edit_mode_button.remove_theme_stylebox_override("hover")
+		edit_mode_button.remove_theme_stylebox_override("pressed")
+		edit_mode_button.remove_theme_color_override("font_color")
+	_refresh_transform_controls()
+	_update_cabinet_panel_visibility()
+	_on_viewport_resized.call_deferred()
+	sandbox_label.text = "Mode: RUN" if running else "Mode: STOP"
 
 
 func _build_edit_grid() -> void:
@@ -7940,6 +8383,8 @@ func _set_placement(kind: String) -> void:
 	placement = kind
 	dragging_object = false
 	_set_selection(null)
+	if is_instance_valid(placement_toast_panel):
+		placement_toast_panel.visible = edit_mode and kind != "select" and not clean_view_mode
 	if kind == "select":
 		sandbox_label.text = "Edit: select / drag"
 		return
@@ -7953,6 +8398,9 @@ func _set_placement(kind: String) -> void:
 	match kind:
 		"conveyor_short":
 			dimensions = Vector3(3.0, 0.25, 1.5)
+		"checkweigher":
+			dimensions = Vector3(2.00, 0.25, 1.50)
+			height = 0.9
 		"turn":
 			dimensions = Vector3(1.5, 0.25, 1.5)
 		"sensor":
@@ -7961,6 +8409,9 @@ func _set_placement(kind: String) -> void:
 		"vision_sensor", "rgb_sensor":
 			dimensions = Vector3(0.50, 2.15, 1.15)
 			height = 1.075
+		"metal_sensor":
+			dimensions = Vector3(0.50, 1.65, 1.15)
+			height = 0.825
 		"pusher":
 			dimensions = Vector3(0.7, 1.35, 0.7)
 			height = 0.675
@@ -7975,6 +8426,9 @@ func _set_placement(kind: String) -> void:
 			height = 0.625
 		"stack_light":
 			dimensions = Vector3(0.38, 2.25, 0.38)
+			height = 1.125
+		"alarm_beacon":
+			dimensions = Vector3(0.42, 2.25, 0.42)
 			height = 1.125
 		"motor_fan":
 			dimensions = Vector3(1.00, 1.35, 1.00)
@@ -7994,9 +8448,27 @@ func _set_placement(kind: String) -> void:
 		"reject_bin":
 			dimensions = Vector3(1.00, 0.65, 1.00)
 			height = 0.325
+		"heating_oven":
+			dimensions = Vector3(2.00, 2.15, 1.85)
+			height = 1.075
+		"stamping_press":
+			dimensions = Vector3(1.10, 2.35, 1.85)
+			height = 1.175
+		"barcode_scanner":
+			dimensions = Vector3(0.50, 1.95, 1.85)
+			height = 0.975
 		"cabinet":
 			dimensions = Vector3(0.78, 1.98, 0.54)
 			height = 0.99
+		"pick_and_place":
+			dimensions = Vector3(2.40, 2.45, 1.50)
+			height = 1.225
+		"auto_door":
+			dimensions = Vector3(2.40, 2.75, 0.45)
+			height = 1.375
+		"vertical_lift":
+			dimensions = Vector3(1.50, 3.45, 1.50)
+			height = 1.725
 		"box":
 			dimensions = Vector3(0.65, 0.65, 0.65)
 			height = _product_world_position(kind, Vector3.ZERO).y + 0.325
@@ -8102,11 +8574,13 @@ func _footprint(kind: String, angle: float) -> Vector2:
 	match kind:
 		"conveyor_short":
 			size = Vector2(3.0, 1.5)
+		"checkweigher":
+			size = Vector2(2.00, 1.50)
 		"turn":
 			size = Vector2(1.5, 1.5)
 		"sensor":
 			size = Vector2(0.28, 1.5)
-		"vision_sensor", "rgb_sensor":
+		"vision_sensor", "rgb_sensor", "metal_sensor":
 			size = Vector2(0.50, 1.15)
 		"pusher":
 			size = Vector2(0.7, 0.7)
@@ -8116,7 +8590,7 @@ func _footprint(kind: String, angle: float) -> Vector2:
 			size = Vector2(1.00, 1.85)
 		"remover":
 			size = Vector2(1.50, 1.70)
-		"stack_light":
+		"stack_light", "alarm_beacon":
 			size = Vector2(0.50, 0.50)
 		"motor_fan", "pump", "reject_bin":
 			size = Vector2(1.00, 1.00)
@@ -8126,8 +8600,20 @@ func _footprint(kind: String, angle: float) -> Vector2:
 			size = Vector2(0.50, 0.50)
 		"light_curtain":
 			size = Vector2(0.50, 1.85)
+		"heating_oven":
+			size = Vector2(2.00, 1.85)
+		"stamping_press":
+			size = Vector2(1.10, 1.85)
+		"barcode_scanner":
+			size = Vector2(0.50, 1.85)
 		"cabinet":
 			size = Vector2(1.00, 0.50)
+		"pick_and_place":
+			size = Vector2(2.40, 1.50)
+		"auto_door":
+			size = Vector2(2.40, 0.45)
+		"vertical_lift":
+			size = Vector2(1.50, 1.50)
 		"box":
 			size = Vector2(0.65, 0.65)
 		"box_plastic":
@@ -8169,7 +8655,7 @@ func _footprint(kind: String, angle: float) -> Vector2:
 
 
 func _snap_placement(kind: String, pos: Vector3, angle: float, ignored: Node3D = null) -> Vector3:
-	if kind in ["sensor", "vision_sensor", "rgb_sensor", "stopper", "emitter", "light_curtain"]:
+	if kind in ["sensor", "vision_sensor", "rgb_sensor", "metal_sensor", "stopper", "emitter", "light_curtain", "heating_oven", "stamping_press", "barcode_scanner"]:
 		var best_span := pos
 		var best_span_dist := 0.85
 		var span_axis := posmod(roundi(angle / 90.0), 2)
@@ -8221,14 +8707,16 @@ func _snap_placement(kind: String, pos: Vector3, angle: float, ignored: Node3D =
 			if other == ignored:
 				continue
 			var other_kind: String = other.get_meta("kind")
-			if other_kind not in ["conveyor", "conveyor_short", "turn"]:
+			if other_kind not in ["conveyor", "conveyor_short", "checkweigher", "turn", "vertical_lift"]:
 				continue
 			var center: Vector3 = other.get_meta("grid_position")
 			var belt_axis := posmod(roundi(other.rotation_degrees.y / 90.0), 2)
 			var snap_dist := 5.25
 			if other_kind == "conveyor_short":
 				snap_dist = 2.25
-			elif other_kind == "turn":
+			elif other_kind == "checkweigher":
+				snap_dist = 1.75
+			elif other_kind in ["turn", "vertical_lift"]:
 				snap_dist = 1.50
 			for side in [-1.0, 1.0]:
 				var offset := Vector3(snap_dist * side, 0, 0) if belt_axis == 0 else Vector3(
@@ -8242,23 +8730,31 @@ func _snap_placement(kind: String, pos: Vector3, angle: float, ignored: Node3D =
 					best_rem = candidate
 					best_rem_dist = distance
 		return best_rem
-	if kind not in ["conveyor", "conveyor_short", "turn"]:
+	if kind not in ["conveyor", "conveyor_short", "checkweigher", "turn", "vertical_lift"]:
 		return pos
 	var axis := posmod(roundi(angle / 90.0), 2)
 	var best := pos
 	var best_distance := 0.76
-	# Align a corner with either end of a belt, or a belt with a corner.
+	# Align a corner with either end of a belt, or a belt with a corner, or a checkweigher end-to-end.
 	for other in get_tree().get_nodes_in_group("sandbox_objects"):
 		if other == ignored:
 			continue
 		var other_kind: String = other.get_meta("kind")
-		var is_belt_kind := kind in ["conveyor", "conveyor_short"]
-		var other_is_belt := other_kind in ["conveyor", "conveyor_short"]
-		if not ((kind == "turn" and other_is_belt) or (is_belt_kind and other_kind == "turn")):
+		var is_belt_kind := kind in ["conveyor", "conveyor_short", "checkweigher"]
+		var other_is_belt := other_kind in ["conveyor", "conveyor_short", "checkweigher"]
+		var turn_belt_snap := (kind in ["turn", "vertical_lift"] and other_is_belt) or (is_belt_kind and other_kind in ["turn", "vertical_lift"])
+		var cw_belt_snap := (
+			is_belt_kind and other_is_belt
+			and (kind == "checkweigher" or other_kind == "checkweigher")
+			and posmod(roundi(other.rotation_degrees.y / 90.0), 2) == axis
+		)
+		if not (turn_belt_snap or cw_belt_snap):
 			continue
 		var center: Vector3 = other.get_meta("grid_position")
-		var belt_axis := posmod(roundi(other.rotation_degrees.y / 90.0), 2) if kind == "turn" else axis
-		var snap_dist := 2.25 if (kind == "conveyor_short" or other_kind == "conveyor_short") else 5.25
+		var belt_axis := posmod(roundi(other.rotation_degrees.y / 90.0), 2) if kind in ["turn", "vertical_lift"] else axis
+		var half_len := 4.5 if kind == "conveyor" else (1.5 if kind == "conveyor_short" else (1.0 if kind == "checkweigher" else 0.75))
+		var other_half_len := 4.5 if other_kind == "conveyor" else (1.5 if other_kind == "conveyor_short" else (1.0 if other_kind == "checkweigher" else 0.75))
+		var snap_dist := half_len + other_half_len
 		for side in [-1.0, 1.0]:
 			var offset := Vector3(snap_dist * side, 0, 0) if belt_axis == 0 else Vector3(
 				0,
@@ -8270,7 +8766,7 @@ func _snap_placement(kind: String, pos: Vector3, angle: float, ignored: Node3D =
 			if distance < best_distance and _placement_valid(kind, candidate, angle, ignored):
 				best = candidate
 				best_distance = distance
-	if kind == "turn":
+	if kind in ["turn", "vertical_lift"]:
 		return best
 	for other in get_tree().get_nodes_in_group("sandbox_conveyors"):
 		if other == ignored or posmod(roundi(other.rotation_degrees.y / 90.0), 2) != axis:
@@ -8302,7 +8798,7 @@ func _rectangles_overlap(a: Vector3, a_size: Vector2, b: Vector3, b_size: Vector
 func _height_range(kind: String, height_offset: float) -> Vector2:
 	var base := Vector2(0.0, 1.1)
 	match kind:
-		"conveyor", "conveyor_short":
+		"conveyor", "conveyor_short", "checkweigher":
 			base = Vector2(0.0, 1.075)
 		"turn":
 			base = Vector2(0.0, 1.105)
@@ -8310,13 +8806,15 @@ func _height_range(kind: String, height_offset: float) -> Vector2:
 			base = Vector2(1.0, 1.65)
 		"vision_sensor", "rgb_sensor":
 			base = Vector2(0.0, 2.2)
+		"metal_sensor":
+			base = Vector2(0.0, 1.65)
 		"stopper":
 			base = Vector2(0.0, 1.40)
 		"emitter":
 			base = Vector2(0.0, 2.50)
 		"remover":
 			base = Vector2(0.0, 1.35)
-		"stack_light":
+		"stack_light", "alarm_beacon":
 			base = Vector2(0.0, 2.25)
 		"motor_fan":
 			base = Vector2(0.0, 1.35)
@@ -8330,8 +8828,20 @@ func _height_range(kind: String, height_offset: float) -> Vector2:
 			base = Vector2(0.0, 1.75)
 		"reject_bin":
 			base = Vector2(0.0, 0.65)
+		"heating_oven":
+			base = Vector2(0.0, 2.15)
+		"stamping_press":
+			base = Vector2(0.0, 2.35)
+		"barcode_scanner":
+			base = Vector2(0.0, 1.95)
 		"cabinet":
 			base = Vector2(0.0, 2.00)
+		"pick_and_place":
+			base = Vector2(0.0, 2.45)
+		"auto_door":
+			base = Vector2(0.0, 2.75)
+		"vertical_lift":
+			base = Vector2(0.0, 3.45)
 		"pusher":
 			base = Vector2(0.0, 1.38)
 		"box":
@@ -8386,22 +8896,31 @@ func _placement_conflict_reason(
 	if kind not in [
 		"conveyor",
 		"conveyor_short",
+		"checkweigher",
 		"turn",
 		"sensor",
 		"vision_sensor",
 		"rgb_sensor",
+		"metal_sensor",
 		"pusher",
 		"stopper",
 		"emitter",
 		"remover",
 		"stack_light",
+		"alarm_beacon",
 		"motor_fan",
 		"pump",
 		"water_tank",
 		"solenoid_valve",
 		"light_curtain",
 		"reject_bin",
+		"heating_oven",
+		"stamping_press",
+		"barcode_scanner",
 		"cabinet",
+		"pick_and_place",
+		"auto_door",
+		"vertical_lift",
 		"box",
 		"box_plastic",
 		"box_small",
@@ -8431,12 +8950,12 @@ func _placement_conflict_reason(
 			):
 				continue
 		elif (
-			kind in ["sensor", "vision_sensor", "rgb_sensor", "stopper", "emitter", "light_curtain"]
-			or other_kind in ["sensor", "vision_sensor", "rgb_sensor", "stopper", "emitter", "light_curtain"]
+			kind in ["sensor", "vision_sensor", "rgb_sensor", "metal_sensor", "stopper", "emitter", "light_curtain", "heating_oven", "stamping_press", "barcode_scanner", "pick_and_place", "auto_door"]
+			or other_kind in ["sensor", "vision_sensor", "rgb_sensor", "metal_sensor", "stopper", "emitter", "light_curtain", "heating_oven", "stamping_press", "barcode_scanner", "pick_and_place", "auto_door"]
 		):
 			if (
-				other_kind in ["conveyor", "conveyor_short", "turn"]
-				or kind in ["conveyor", "conveyor_short", "turn"]
+				other_kind in ["conveyor", "conveyor_short", "checkweigher", "turn", "vertical_lift"]
+				or kind in ["conveyor", "conveyor_short", "checkweigher", "turn", "vertical_lift"]
 			):
 				continue
 		var other_size := _object_footprint(object)
@@ -8567,22 +9086,31 @@ func _create_sandbox_object(kind: String, position: Vector3, is_base: bool = fal
 	if kind not in [
 		"conveyor",
 		"conveyor_short",
+		"checkweigher",
 		"turn",
 		"sensor",
 		"vision_sensor",
 		"rgb_sensor",
+		"metal_sensor",
 		"pusher",
 		"stopper",
 		"emitter",
 		"remover",
 		"stack_light",
+		"alarm_beacon",
 		"motor_fan",
 		"pump",
 		"water_tank",
 		"solenoid_valve",
 		"light_curtain",
 		"reject_bin",
+		"heating_oven",
+		"stamping_press",
+		"barcode_scanner",
 		"cabinet",
+		"pick_and_place",
+		"auto_door",
+		"vertical_lift",
 		"box",
 		"box_plastic",
 		"box_small",
@@ -8618,7 +9146,7 @@ func _create_sandbox_object(kind: String, position: Vector3, is_base: bool = fal
 		product.add_to_group("product_boxes")
 		product.set_meta("placed_rotation", 0.0)
 		_set_product_color(product, kind, random.randi_range(0, BOX_COLORS.size() - 1))
-	elif kind in ["conveyor", "conveyor_short"]:
+	elif kind in ["conveyor", "conveyor_short", "checkweigher"]:
 		object.add_to_group("sandbox_conveyors")
 		if object is StaticBody3D:
 			_apply_conveyor_speed(object as StaticBody3D)
@@ -8627,8 +9155,17 @@ func _create_sandbox_object(kind: String, position: Vector3, is_base: bool = fal
 		var turn_area := object.get_node_or_null("TransferArea")
 		if turn_area != null:
 			turn_area.set("plc_mode", plc_mode)
-	elif kind in ["pusher", "stopper", "emitter", "remover", "stack_light", "motor_fan", "pump", "water_tank", "solenoid_valve", "reject_bin"]:
+	elif kind in ["pusher", "stopper", "emitter", "remover", "stack_light", "alarm_beacon", "motor_fan", "pump", "water_tank", "solenoid_valve", "reject_bin", "heating_oven", "stamping_press", "pick_and_place", "auto_door", "vertical_lift"]:
 		object.set("plc_mode", plc_mode)
+		if kind == "vertical_lift":
+			if object is StaticBody3D:
+				_apply_conveyor_speed(object as StaticBody3D)
+			else:
+				if not object.has_meta("configured_speed"):
+					var initial_speed = object.get("speed")
+					object.set_meta("configured_speed", float(initial_speed) if initial_speed != null else BELT_SPEED)
+				if "speed" in object:
+					object.set("speed", float(object.get_meta("configured_speed")))
 		if kind == "water_tank" and object.has_signal("valve_toggled_3d"):
 			object.connect(
 				"valve_toggled_3d",
@@ -8888,8 +9425,17 @@ func _build_layout_data() -> Dictionary:
 		else:
 			entry["modbus_coil"] = int(object.get_meta("modbus_coil", -1))
 			entry["modbus_input"] = int(object.get_meta("modbus_input", -1))
-			if kind in ["conveyor", "conveyor_short"]:
+			if kind in ["conveyor", "conveyor_short", "vertical_lift"]:
 				entry["speed"] = float(object.get_meta("configured_speed", BELT_SPEED))
+			elif kind == "checkweigher":
+				entry["speed"] = float(object.get_meta("configured_speed", BELT_SPEED))
+				entry["modbus_input_reg"] = int(object.get_meta("modbus_input_reg", -1))
+				entry["modbus_holding_reg"] = int(object.get_meta("modbus_holding_reg", -1))
+			elif kind == "heating_oven":
+				entry["modbus_input_reg"] = int(object.get_meta("modbus_input_reg", -1))
+				entry["modbus_holding_reg"] = int(object.get_meta("modbus_holding_reg", -1))
+			elif kind == "barcode_scanner":
+				entry["modbus_input_reg"] = int(object.get_meta("modbus_input_reg", -1))
 			elif kind == "vision_sensor":
 				entry["detect_mode"] = int(object.get("detect_mode"))
 				entry["modbus_input_reg"] = int(object.get_meta("modbus_input_reg", -1))
@@ -8963,21 +9509,30 @@ func _load_layout(auto_start: bool = false) -> void:
 				"sensor",
 				"vision_sensor",
 				"rgb_sensor",
+				"metal_sensor",
 				"conveyor",
 				"conveyor_short",
+				"checkweigher",
 				"turn",
 				"pusher",
 				"stopper",
 				"emitter",
 				"remover",
 				"stack_light",
+				"alarm_beacon",
 				"motor_fan",
 				"pump",
 				"water_tank",
 				"solenoid_valve",
 				"light_curtain",
 				"reject_bin",
+				"heating_oven",
+				"stamping_press",
+				"barcode_scanner",
 				"cabinet",
+				"pick_and_place",
+				"auto_door",
+				"vertical_lift",
 				"box",
 				"box_plastic",
 				"box_small",
@@ -9138,11 +9693,28 @@ func _apply_layout_data(data: Dictionary, auto_start: bool = false) -> void:
 			if entry.has("modbus_input"):
 				object.set_meta("modbus_input", int(entry.modbus_input))
 			if (
-				entry.kind in ["conveyor", "conveyor_short"]
-				and entry.has("speed") and object is StaticBody3D
+				entry.kind in ["conveyor", "conveyor_short", "checkweigher", "vertical_lift"]
+				and entry.has("speed")
 			):
-				object.set_meta("configured_speed", float(entry.speed))
-				_apply_conveyor_speed(object as StaticBody3D)
+				var saved_speed := float(entry.speed)
+				object.set_meta("configured_speed", saved_speed)
+				if object is StaticBody3D:
+					_apply_conveyor_speed(object as StaticBody3D)
+				elif "speed" in object:
+					object.set("speed", saved_speed)
+			if entry.kind == "checkweigher":
+				if entry.has("modbus_input_reg"):
+					object.set_meta("modbus_input_reg", int(entry.modbus_input_reg))
+				if entry.has("modbus_holding_reg"):
+					object.set_meta("modbus_holding_reg", int(entry.modbus_holding_reg))
+			elif entry.kind == "heating_oven":
+				if entry.has("modbus_input_reg"):
+					object.set_meta("modbus_input_reg", int(entry.modbus_input_reg))
+				if entry.has("modbus_holding_reg"):
+					object.set_meta("modbus_holding_reg", int(entry.modbus_holding_reg))
+			elif entry.kind == "barcode_scanner":
+				if entry.has("modbus_input_reg"):
+					object.set_meta("modbus_input_reg", int(entry.modbus_input_reg))
 			elif entry.kind == "rgb_sensor":
 				if entry.has("detect_color"):
 					object.set("detect_color", int(entry.detect_color))
@@ -9181,14 +9753,16 @@ func _apply_layout_data(data: Dictionary, auto_start: bool = false) -> void:
 
 
 func _update_project_file_label() -> void:
-	if not is_instance_valid(project_file_label):
-		return
-	if current_project_path.is_empty():
-		project_file_label.text = "Unsaved"
-		project_file_label.tooltip_text = "No project file opened yet"
-	else:
-		project_file_label.text = current_project_path.get_file()
-		project_file_label.tooltip_text = current_project_path
+	var file_label := "Unsaved" if current_project_path.is_empty() else current_project_path.get_file()
+	if is_instance_valid(file_menu_button):
+		file_menu_button.tooltip_text = "Project: " + file_label
+	if is_instance_valid(project_file_label):
+		if current_project_path.is_empty():
+			project_file_label.text = "Unsaved"
+			project_file_label.tooltip_text = "No project file opened yet"
+		else:
+			project_file_label.text = current_project_path.get_file()
+			project_file_label.tooltip_text = current_project_path
 
 
 func _on_new_project_pressed() -> void:

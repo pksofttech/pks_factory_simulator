@@ -16,10 +16,10 @@ A 3D industrial automation & PLC sandbox simulator built with **Godot Engine 4.7
 ## Features
 
 - **Industrial Equipment & Handling**
-  - Straight Conveyors (`9m` & `3m`), 90° Turn Table, Box Emitter, Box Remover, Reject Bin
-  - Sensors & Safety: Photo Sensor, Vision Sensor, RGB Sensor, Light Curtain
-  - Actuators & Process: Pneumatic Pusher, Stopper, Motor Fan, Centrifugal Pump, Water Tank (L/M/H sensors + outlet valve), Solenoid Valve
-  - Control & Signal: Stack Light (3-color tower), 3D/2D Control Cabinet (buttons, switches, E-STOP, gauges)
+  - Straight Conveyors (`9m` & `3m`), Checkweigher Scale Conveyor (`2m`), 90° Turn Table, Vertical Lift Elevator (`2-Level`), Box Emitter, Box Remover, Reject Bin
+  - Sensors & Safety: Photo Sensor, Vision Sensor, RGB Sensor, Inductive Metal Sensor, Barcode / RFID Scanner Gate, Light Curtain
+  - Actuators & Process: Pneumatic Pusher, Stopper, Motor Fan, Centrifugal Pump, Water Tank (L/M/H sensors + outlet valve), Solenoid Valve, Heating Oven Tunnel, Pneumatic Stamping Press, Pick & Place 2-Axis Gantry (X-Z + Vacuum)
+  - Control & Signal: Stack Light (3-color tower), Rotating Alarm Beacon & Siren, Automatic Industrial Roller Door, 3D/2D Control Cabinet (buttons, switches, E-STOP, gauges)
 - **Props & Decor**
   - Warehouse & Logistics: Pallet Rack, Forklift, Pallet Stack, Pallet Jack
   - Safety & Signage: Safety Barrier, Safety Bollard, Safety Sign, Steel Drum

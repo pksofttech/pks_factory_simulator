@@ -1,0 +1,302 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://objects/checkweigher.gd" id="checkweigher_script"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_belt"]
+size = Vector3(2, 0.25, 1.5)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_weigh_zone"]
+size = Vector3(1.55, 0.7, 1.25)
+
+[sub_resource type="PlaneMesh" id="mesh_belt_surface"]
+size = Vector2(1.96, 1.32)
+
+[sub_resource type="StandardMaterial3D" id="mat_stainless"]
+albedo_color = Color(0.7, 0.74, 0.78, 1)
+metallic = 0.82
+roughness = 0.26
+
+[sub_resource type="StandardMaterial3D" id="mat_dark_steel"]
+albedo_color = Color(0.2, 0.24, 0.29, 1)
+metallic = 0.68
+roughness = 0.4
+
+[sub_resource type="StandardMaterial3D" id="mat_caution_yellow"]
+albedo_color = Color(0.95, 0.75, 0.12, 1)
+metallic = 0.15
+roughness = 0.35
+
+[sub_resource type="StandardMaterial3D" id="mat_screen_bezel"]
+albedo_color = Color(0.08, 0.11, 0.14, 1)
+metallic = 0.2
+roughness = 0.3
+
+[sub_resource type="StandardMaterial3D" id="mat_arrow"]
+albedo_color = Color(0.960784, 0.827451, 0.415686, 1)
+roughness = 0.8
+
+[sub_resource type="StandardMaterial3D" id="mat_status_led"]
+resource_local_to_scene = true
+albedo_color = Color(0.156863, 0.784314, 1, 1)
+emission_enabled = true
+emission = Color(0.156863, 0.784314, 1, 1)
+emission_energy_multiplier = 0.7
+
+[sub_resource type="StandardMaterial3D" id="mat_beacon_base"]
+albedo_color = Color(0.14, 0.17, 0.2, 1)
+metallic = 0.4
+roughness = 0.45
+
+[sub_resource type="StandardMaterial3D" id="mat_red_led"]
+resource_local_to_scene = true
+albedo_color = Color(0.29, 0.35, 0.4, 1)
+emission_enabled = true
+emission = Color(0.95, 0.16, 0.16, 1)
+emission_energy_multiplier = 0.0
+
+[sub_resource type="BoxMesh" id="mesh_bed"]
+size = Vector3(1.98, 0.12, 1.38)
+
+[sub_resource type="BoxMesh" id="mesh_loadcell"]
+size = Vector3(0.75, 0.22, 0.72)
+
+[sub_resource type="BoxMesh" id="mesh_crossbar"]
+size = Vector3(1.7, 0.08, 1.22)
+
+[sub_resource type="BoxMesh" id="mesh_leg"]
+size = Vector3(0.08, 0.72, 0.08)
+
+[sub_resource type="CylinderMesh" id="mesh_foot"]
+top_radius = 0.065
+bottom_radius = 0.075
+height = 0.04
+radial_segments = 16
+
+[sub_resource type="BoxMesh" id="mesh_side_rail"]
+size = Vector3(2, 0.13, 0.06)
+
+[sub_resource type="BoxMesh" id="mesh_caution_strip"]
+size = Vector3(1.92, 0.04, 0.015)
+
+[sub_resource type="CylinderMesh" id="mesh_roller"]
+top_radius = 0.058
+bottom_radius = 0.058
+height = 1.32
+radial_segments = 20
+
+[sub_resource type="BoxMesh" id="mesh_arrow_shaft"]
+size = Vector3(0.42, 0.012, 0.045)
+
+[sub_resource type="BoxMesh" id="mesh_arrow_tip"]
+size = Vector3(0.22, 0.012, 0.045)
+
+[sub_resource type="CylinderMesh" id="mesh_pole"]
+top_radius = 0.028
+bottom_radius = 0.032
+height = 1.48
+radial_segments = 16
+
+[sub_resource type="BoxMesh" id="mesh_pole_foot"]
+size = Vector3(0.16, 0.04, 0.16)
+
+[sub_resource type="BoxMesh" id="mesh_display_head"]
+size = Vector3(0.48, 0.28, 0.1)
+
+[sub_resource type="BoxMesh" id="mesh_display_bezel"]
+size = Vector3(0.42, 0.22, 0.014)
+
+[sub_resource type="CylinderMesh" id="mesh_status_led"]
+top_radius = 0.032
+bottom_radius = 0.036
+height = 0.06
+radial_segments = 16
+
+[sub_resource type="CylinderMesh" id="mesh_beacon_base"]
+top_radius = 0.05
+bottom_radius = 0.06
+height = 0.07
+radial_segments = 20
+
+[sub_resource type="CylinderMesh" id="mesh_red_led"]
+top_radius = 0.045
+bottom_radius = 0.05
+height = 0.1
+radial_segments = 20
+
+[node name="Checkweigher" type="StaticBody3D"]
+script = ExtResource("checkweigher_script")
+
+[node name="BeltCollision" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0)
+shape = SubResource("BoxShape3D_belt")
+
+[node name="WeighZone" type="Area3D" parent="."]
+collision_layer = 0
+collision_mask = 1
+
+[node name="WeighShape" type="CollisionShape3D" parent="WeighZone"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.42, 0)
+shape = SubResource("BoxShape3D_weigh_zone")
+
+[node name="BeltSurface" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.076, 0)
+mesh = SubResource("mesh_belt_surface")
+
+[node name="DeckBed" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.01, 0)
+material_override = SubResource("mat_stainless")
+mesh = SubResource("mesh_bed")
+
+[node name="LoadCellHousing" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.84, 0)
+material_override = SubResource("mat_dark_steel")
+mesh = SubResource("mesh_loadcell")
+
+[node name="BaseCrossFrame" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.72, 0)
+material_override = SubResource("mat_stainless")
+mesh = SubResource("mesh_crossbar")
+
+[node name="LegFL" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.78, 0.38, 0.56)
+material_override = SubResource("mat_stainless")
+mesh = SubResource("mesh_leg")
+
+[node name="LegFR" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.78, 0.38, 0.56)
+material_override = SubResource("mat_stainless")
+mesh = SubResource("mesh_leg")
+
+[node name="LegBL" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.78, 0.38, -0.56)
+material_override = SubResource("mat_stainless")
+mesh = SubResource("mesh_leg")
+
+[node name="LegBR" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.78, 0.38, -0.56)
+material_override = SubResource("mat_stainless")
+mesh = SubResource("mesh_leg")
+
+[node name="FootFL" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.78, 0.02, 0.56)
+material_override = SubResource("mat_dark_steel")
+mesh = SubResource("mesh_foot")
+
+[node name="FootFR" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.78, 0.02, 0.56)
+material_override = SubResource("mat_dark_steel")
+mesh = SubResource("mesh_foot")
+
+[node name="FootBL" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.78, 0.02, -0.56)
+material_override = SubResource("mat_dark_steel")
+mesh = SubResource("mesh_foot")
+
+[node name="FootBR" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.78, 0.02, -0.56)
+material_override = SubResource("mat_dark_steel")
+mesh = SubResource("mesh_foot")
+
+[node name="SideRailL" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.03, -0.7)
+material_override = SubResource("mat_stainless")
+mesh = SubResource("mesh_side_rail")
+
+[node name="SideRailR" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.03, 0.7)
+material_override = SubResource("mat_stainless")
+mesh = SubResource("mesh_side_rail")
+
+[node name="CautionStripL" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.03, -0.735)
+material_override = SubResource("mat_caution_yellow")
+mesh = SubResource("mesh_caution_strip")
+
+[node name="CautionStripR" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.03, 0.735)
+material_override = SubResource("mat_caution_yellow")
+mesh = SubResource("mesh_caution_strip")
+
+[node name="RollerStart" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, -0.97, 1.015, 0)
+material_override = SubResource("mat_dark_steel")
+mesh = SubResource("mesh_roller")
+
+[node name="RollerEnd" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0.97, 1.015, 0)
+material_override = SubResource("mat_dark_steel")
+mesh = SubResource("mesh_roller")
+
+[node name="DirectionArrow" type="Node3D" parent="." groups=["belt_direction_arrows"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.082, 0)
+metadata/normal_yaw = 0.0
+
+[node name="Shaft" type="MeshInstance3D" parent="DirectionArrow"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.04, 0, 0)
+material_override = SubResource("mat_arrow")
+mesh = SubResource("mesh_arrow_shaft")
+
+[node name="TipL" type="MeshInstance3D" parent="DirectionArrow"]
+transform = Transform3D(0.707107, 0, -0.707107, 0, 1, 0, 0.707107, 0, 0.707107, 0.14, 0, -0.07)
+material_override = SubResource("mat_arrow")
+mesh = SubResource("mesh_arrow_tip")
+
+[node name="TipR" type="MeshInstance3D" parent="DirectionArrow"]
+transform = Transform3D(0.707107, 0, 0.707107, 0, 1, 0, -0.707107, 0, 0.707107, 0.14, 0, 0.07)
+material_override = SubResource("mat_arrow")
+mesh = SubResource("mesh_arrow_tip")
+
+[node name="DisplayPole" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.84)
+
+[node name="PoleFoot" type="MeshInstance3D" parent="DisplayPole"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
+material_override = SubResource("mat_dark_steel")
+mesh = SubResource("mesh_pole_foot")
+
+[node name="PolePost" type="MeshInstance3D" parent="DisplayPole"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.76, 0)
+material_override = SubResource("mat_stainless")
+mesh = SubResource("mesh_pole")
+
+[node name="DisplayHead" type="MeshInstance3D" parent="DisplayPole"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.58, 0)
+material_override = SubResource("mat_stainless")
+mesh = SubResource("mesh_display_head")
+
+[node name="DisplayBezel" type="MeshInstance3D" parent="DisplayPole"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.58, 0.048)
+material_override = SubResource("mat_screen_bezel")
+mesh = SubResource("mesh_display_bezel")
+
+[node name="WeightLabel" type="Label3D" parent="DisplayPole"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.58, 0.06)
+pixel_size = 0.004
+modulate = Color(0.435294, 0.901961, 1, 1)
+outline_modulate = Color(0.03, 0.05, 0.08, 0.95)
+text = "0 g
+READY"
+font_size = 34
+outline_size = 6
+
+[node name="StatusLED" type="MeshInstance3D" parent="DisplayPole"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.79, 0)
+material_override = SubResource("mat_status_led")
+mesh = SubResource("mesh_status_led")
+
+[node name="BeaconBase" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.82, 1.075, 0.78)
+material_override = SubResource("mat_beacon_base")
+mesh = SubResource("mesh_beacon_base")
+
+[node name="Indicator" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.82, 1.15, 0.78)
+material_override = SubResource("mat_red_led")
+mesh = SubResource("mesh_red_led")
+
+[node name="BeaconLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.82, 1.26, 0.78)
+visible = false
+light_color = Color(0.95, 0.2, 0.2, 1)
+light_energy = 1.4
+omni_range = 2.0

@@ -1,0 +1,266 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://objects/vertical_lift.gd" id="vertical_lift_script"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_mast"]
+size = Vector3(0.12, 3.44, 0.12)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_belt"]
+size = Vector3(1.5, 0.25, 1.5)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_carriage_zone"]
+size = Vector3(1.3, 0.65, 1.3)
+
+[sub_resource type="PlaneMesh" id="mesh_belt_surface"]
+size = Vector2(1.46, 1.32)
+
+[sub_resource type="StandardMaterial3D" id="mat_blue_steel"]
+albedo_color = Color(0.15, 0.31, 0.49, 1)
+metallic = 0.65
+roughness = 0.36
+
+[sub_resource type="StandardMaterial3D" id="mat_dark_steel"]
+albedo_color = Color(0.16, 0.2, 0.25, 1)
+metallic = 0.72
+roughness = 0.38
+
+[sub_resource type="StandardMaterial3D" id="mat_stainless"]
+albedo_color = Color(0.7, 0.74, 0.78, 1)
+metallic = 0.82
+roughness = 0.26
+
+[sub_resource type="StandardMaterial3D" id="mat_caution_yellow"]
+albedo_color = Color(0.95, 0.75, 0.12, 1)
+metallic = 0.15
+roughness = 0.35
+
+[sub_resource type="StandardMaterial3D" id="mat_arrow"]
+albedo_color = Color(0.960784, 0.827451, 0.415686, 1)
+roughness = 0.8
+
+[sub_resource type="StandardMaterial3D" id="mat_indicator"]
+resource_local_to_scene = true
+albedo_color = Color(0.156863, 0.784314, 1, 1)
+emission_enabled = true
+emission = Color(0.156863, 0.784314, 1, 1)
+emission_energy_multiplier = 0.7
+
+[sub_resource type="BoxMesh" id="mesh_foot"]
+size = Vector3(0.22, 0.05, 0.22)
+
+[sub_resource type="BoxMesh" id="mesh_mast"]
+size = Vector3(0.1, 3.44, 0.1)
+
+[sub_resource type="BoxMesh" id="mesh_top_beam_x"]
+size = Vector3(1.54, 0.1, 0.1)
+
+[sub_resource type="BoxMesh" id="mesh_top_beam_z"]
+size = Vector3(0.1, 0.1, 1.54)
+
+[sub_resource type="BoxMesh" id="mesh_hoist_motor"]
+size = Vector3(0.46, 0.24, 0.42)
+
+[sub_resource type="CylinderMesh" id="mesh_indicator"]
+top_radius = 0.045
+bottom_radius = 0.05
+height = 0.09
+radial_segments = 16
+
+[sub_resource type="BoxMesh" id="mesh_deck_bed"]
+size = Vector3(1.48, 0.12, 1.38)
+
+[sub_resource type="BoxMesh" id="mesh_side_rail"]
+size = Vector3(1.28, 0.13, 0.05)
+
+[sub_resource type="BoxMesh" id="mesh_caution_strip"]
+size = Vector3(1.26, 0.04, 0.015)
+
+[sub_resource type="CylinderMesh" id="mesh_roller"]
+top_radius = 0.056
+bottom_radius = 0.056
+height = 1.28
+radial_segments = 18
+
+[sub_resource type="BoxMesh" id="mesh_arrow_shaft"]
+size = Vector3(0.42, 0.012, 0.045)
+
+[sub_resource type="BoxMesh" id="mesh_arrow_tip"]
+size = Vector3(0.22, 0.012, 0.045)
+
+[node name="VerticalLift" type="StaticBody3D"]
+script = ExtResource("vertical_lift_script")
+
+[node name="MastColFL" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.72, 1.72, 0.72)
+shape = SubResource("BoxShape3D_mast")
+
+[node name="MastColFR" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.72, 1.72, 0.72)
+shape = SubResource("BoxShape3D_mast")
+
+[node name="MastColBL" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.72, 1.72, -0.72)
+shape = SubResource("BoxShape3D_mast")
+
+[node name="MastColBR" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.72, 1.72, -0.72)
+shape = SubResource("BoxShape3D_mast")
+
+[node name="FootFL" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.72, 0.025, 0.72)
+material_override = SubResource("mat_dark_steel")
+mesh = SubResource("mesh_foot")
+
+[node name="FootFR" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.72, 0.025, 0.72)
+material_override = SubResource("mat_dark_steel")
+mesh = SubResource("mesh_foot")
+
+[node name="FootBL" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.72, 0.025, -0.72)
+material_override = SubResource("mat_dark_steel")
+mesh = SubResource("mesh_foot")
+
+[node name="FootBR" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.72, 0.025, -0.72)
+material_override = SubResource("mat_dark_steel")
+mesh = SubResource("mesh_foot")
+
+[node name="MastFL" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.72, 1.72, 0.72)
+material_override = SubResource("mat_blue_steel")
+mesh = SubResource("mesh_mast")
+
+[node name="MastFR" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.72, 1.72, 0.72)
+material_override = SubResource("mat_blue_steel")
+mesh = SubResource("mesh_mast")
+
+[node name="MastBL" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.72, 1.72, -0.72)
+material_override = SubResource("mat_blue_steel")
+mesh = SubResource("mesh_mast")
+
+[node name="MastBR" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.72, 1.72, -0.72)
+material_override = SubResource("mat_blue_steel")
+mesh = SubResource("mesh_mast")
+
+[node name="TopFrameF" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.39, 0.72)
+material_override = SubResource("mat_blue_steel")
+mesh = SubResource("mesh_top_beam_x")
+
+[node name="TopFrameB" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.39, -0.72)
+material_override = SubResource("mat_blue_steel")
+mesh = SubResource("mesh_top_beam_x")
+
+[node name="TopFrameL" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.72, 3.39, 0)
+material_override = SubResource("mat_blue_steel")
+mesh = SubResource("mesh_top_beam_z")
+
+[node name="TopFrameR" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.72, 3.39, 0)
+material_override = SubResource("mat_blue_steel")
+mesh = SubResource("mesh_top_beam_z")
+
+[node name="TopCrossCenter" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.39, 0)
+material_override = SubResource("mat_dark_steel")
+mesh = SubResource("mesh_top_beam_z")
+
+[node name="HoistMotor" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.45, 0)
+material_override = SubResource("mat_dark_steel")
+mesh = SubResource("mesh_hoist_motor")
+
+[node name="Indicator" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.61, 0.16)
+material_override = SubResource("mat_indicator")
+mesh = SubResource("mesh_indicator")
+
+[node name="StatusLabel" type="Label3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.72, 0)
+billboard = 1
+pixel_size = 0.004
+modulate = Color(0.435294, 0.901961, 1, 1)
+outline_modulate = Color(0.05, 0.08, 0.12, 0.9)
+text = "LIFT: IDLE
+H:0.00m (BOT)"
+font_size = 28
+outline_size = 5
+
+[node name="CarriageBody" type="AnimatableBody3D" parent="."]
+sync_to_physics = true
+
+[node name="BeltCollision" type="CollisionShape3D" parent="CarriageBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0)
+shape = SubResource("BoxShape3D_belt")
+
+[node name="BeltSurface" type="MeshInstance3D" parent="CarriageBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.076, 0)
+mesh = SubResource("mesh_belt_surface")
+
+[node name="DeckBed" type="MeshInstance3D" parent="CarriageBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.01, 0)
+material_override = SubResource("mat_stainless")
+mesh = SubResource("mesh_deck_bed")
+
+[node name="SideRailL" type="MeshInstance3D" parent="CarriageBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.03, -0.68)
+material_override = SubResource("mat_stainless")
+mesh = SubResource("mesh_side_rail")
+
+[node name="SideRailR" type="MeshInstance3D" parent="CarriageBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.03, 0.68)
+material_override = SubResource("mat_stainless")
+mesh = SubResource("mesh_side_rail")
+
+[node name="CautionStripL" type="MeshInstance3D" parent="CarriageBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.03, -0.712)
+material_override = SubResource("mat_caution_yellow")
+mesh = SubResource("mesh_caution_strip")
+
+[node name="CautionStripR" type="MeshInstance3D" parent="CarriageBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.03, 0.712)
+material_override = SubResource("mat_caution_yellow")
+mesh = SubResource("mesh_caution_strip")
+
+[node name="RollerStart" type="MeshInstance3D" parent="CarriageBody"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, -0.72, 1.015, 0)
+material_override = SubResource("mat_dark_steel")
+mesh = SubResource("mesh_roller")
+
+[node name="RollerEnd" type="MeshInstance3D" parent="CarriageBody"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0.72, 1.015, 0)
+material_override = SubResource("mat_dark_steel")
+mesh = SubResource("mesh_roller")
+
+[node name="DirectionArrow" type="Node3D" parent="CarriageBody" groups=["belt_direction_arrows"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.082, 0)
+metadata/normal_yaw = 0.0
+
+[node name="Shaft" type="MeshInstance3D" parent="CarriageBody/DirectionArrow"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.04, 0, 0)
+material_override = SubResource("mat_arrow")
+mesh = SubResource("mesh_arrow_shaft")
+
+[node name="TipL" type="MeshInstance3D" parent="CarriageBody/DirectionArrow"]
+transform = Transform3D(0.707107, 0, -0.707107, 0, 1, 0, 0.707107, 0, 0.707107, 0.14, 0, -0.07)
+material_override = SubResource("mat_arrow")
+mesh = SubResource("mesh_arrow_tip")
+
+[node name="TipR" type="MeshInstance3D" parent="CarriageBody/DirectionArrow"]
+transform = Transform3D(0.707107, 0, 0.707107, 0, 1, 0, -0.707107, 0, 0.707107, 0.14, 0, 0.07)
+material_override = SubResource("mat_arrow")
+mesh = SubResource("mesh_arrow_tip")
+
+[node name="CarriageZone" type="Area3D" parent="CarriageBody"]
+collision_layer = 0
+collision_mask = 1
+
+[node name="ZoneCol" type="CollisionShape3D" parent="CarriageBody/CarriageZone"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.42, 0)
+shape = SubResource("BoxShape3D_carriage_zone")

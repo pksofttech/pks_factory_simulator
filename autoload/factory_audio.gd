@@ -86,6 +86,12 @@ func _build_streams() -> void:
 	_streams["emit"] = _make_one_shot(0.14, 260.0, 120.0, 0.85, 0.25)
 	_streams["remove"] = _make_one_shot(0.16, 560.0, 360.0, 0.78, 0.12)
 	_streams["alarm"] = _make_one_shot(0.24, 880.0, 880.0, 0.85, 0.0)
+	_streams["alarm_loop"] = _make_siren_loop(720.0, 960.0, 0.8)
+	_streams["oven_loop"] = _make_loop_hum(62.0, 124.0, 0.45, 0.35, 0.9)
+	_streams["stamp"] = _make_one_shot(0.16, 190.0, 68.0, 0.88, 0.65)
+	_streams["scan_beep"] = _make_one_shot(0.07, 1950.0, 2100.0, 0.45, 0.0)
+	_streams["door_loop"] = _make_loop_hum(105.0, 210.0, 0.50, 0.30, 0.7)
+	_streams["lift_loop"] = _make_loop_hum(88.0, 176.0, 0.62, 0.28, 0.8)
 	_streams["npc_chat"] = _make_soft_chirp_chat(0.28, 380.0, 560.0, 3, 18.0)
 	_streams["npc_chat_2"] = _make_soft_chirp_chat(0.30, 440.0, 620.0, 4, 22.0)
 	_streams["npc_chat_reply"] = _make_soft_chirp_chat(0.26, 520.0, 360.0, 3, 16.0)
@@ -135,6 +141,27 @@ func _make_loop_hum(freq_a: float, freq_b: float, tone_amp: float, noise_amp: fl
 		var sample := clampf(tone + lp * noise_amp, -0.95, 0.95)
 		var s16 := int(round(sample * 32767.0))
 		data.encode_s16(i * 2, s16)
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = SAMPLE_RATE
+	wav.data = data
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = count
+	return wav
+
+
+func _make_siren_loop(freq_lo: float, freq_hi: float, dur: float) -> AudioStreamWAV:
+	var count := int(SAMPLE_RATE * dur)
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	var phase := 0.0
+	for i in range(count):
+		var u := float(i) / float(count)
+		var freq := lerpf(freq_lo, freq_hi, 0.5 + 0.5 * sin(TAU * u))
+		phase += TAU * freq / float(SAMPLE_RATE)
+		var sample := clampf((sin(phase) * 0.65 + sin(phase * 2.0) * 0.18) * 0.55, -0.95, 0.95)
+		data.encode_s16(i * 2, int(round(sample * 32767.0)))
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = SAMPLE_RATE

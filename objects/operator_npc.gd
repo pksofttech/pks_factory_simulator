@@ -94,6 +94,24 @@ func _get_equipment_half_extents(obj: Node3D) -> Vector2:
 			return Vector2(0.55, 0.85)
 		"vision_sensor", "rgb_sensor":
 			return Vector2(0.45, 0.85)
+		"metal_sensor":
+			return Vector2(0.45, 0.85)
+		"checkweigher":
+			return Vector2(1.05, 0.80)
+		"heating_oven":
+			return Vector2(1.05, 0.95)
+		"stamping_press":
+			return Vector2(0.60, 0.95)
+		"barcode_scanner":
+			return Vector2(0.35, 0.95)
+		"pick_and_place":
+			return Vector2(1.25, 0.80)
+		"auto_door":
+			return Vector2(1.25, 0.30)
+		"vertical_lift":
+			return Vector2(0.85, 0.85)
+		"alarm_beacon":
+			return Vector2(0.40, 0.40)
 		"stack_light":
 			return Vector2(0.40, 0.40)
 		"motor_fan", "pump", "reject_bin":
@@ -202,14 +220,14 @@ func _clamp_cell(cell: Vector2i) -> Vector2i:
 
 func _matches_role(kind: String) -> bool:
 	if role_id == "maintenance":
-		return kind in ["pump", "motor_fan", "solenoid_valve", "water_tank", "pusher", "stopper"]
+		return kind in ["pump", "motor_fan", "solenoid_valve", "water_tank", "pusher", "stopper", "checkweigher", "alarm_beacon", "heating_oven", "stamping_press", "pick_and_place", "auto_door", "vertical_lift"]
 	if role_id == "qc":
-		return kind in ["vision_sensor", "rgb_sensor", "reject_bin", "remover", "sensor"]
+		return kind in ["vision_sensor", "rgb_sensor", "reject_bin", "remover", "sensor", "metal_sensor", "checkweigher", "barcode_scanner", "stamping_press"]
 	if is_safety:
-		return kind in ["light_curtain", "stack_light", "cabinet", "remover", "reject_bin", "motor_fan", "pump"]
+		return kind in ["light_curtain", "stack_light", "cabinet", "remover", "reject_bin", "motor_fan", "pump", "alarm_beacon", "heating_oven", "stamping_press", "auto_door", "pick_and_place", "vertical_lift"]
 	if is_tester:
-		return kind in ["sensor", "vision_sensor", "rgb_sensor", "turn", "cabinet", "water_tank"]
-	return kind in ["conveyor", "conveyor_short", "emitter", "pusher", "stopper", "motor_fan", "pump", "water_tank", "solenoid_valve"]
+		return kind in ["sensor", "vision_sensor", "rgb_sensor", "turn", "cabinet", "water_tank", "metal_sensor", "checkweigher", "heating_oven", "stamping_press", "barcode_scanner", "pick_and_place", "vertical_lift"]
+	return kind in ["conveyor", "conveyor_short", "emitter", "pusher", "stopper", "motor_fan", "pump", "water_tank", "solenoid_valve", "checkweigher", "heating_oven", "stamping_press", "barcode_scanner", "pick_and_place", "auto_door", "vertical_lift"]
 
 func _is_target_claimed(cand: Node3D) -> bool:
 	for other in get_tree().get_nodes_in_group("factory_npcs"):
@@ -739,6 +757,12 @@ func _find_safety_alert_target() -> Node3D:
 			return obj as Node3D
 		if kind == "water_tank" and bool(obj.get("high_level")):
 			return obj as Node3D
+		if kind == "alarm_beacon" and bool(obj.get("active")):
+			return obj as Node3D
+		if kind == "heating_oven" and bool(obj.get("over_temp")):
+			return obj as Node3D
+		if kind == "auto_door" and bool(obj.get("obstacle_detected")):
+			return obj as Node3D
 	return null
 
 func _is_target_alert(target: Node3D) -> bool:
@@ -752,6 +776,12 @@ func _is_target_alert(target: Node3D) -> bool:
 	if kind == "stack_light" and bool(target.get("lamp_red_on")):
 		return true
 	if kind == "water_tank" and bool(target.get("high_level")):
+		return true
+	if kind == "alarm_beacon" and bool(target.get("active")):
+		return true
+	if kind == "heating_oven" and bool(target.get("over_temp")):
+		return true
+	if kind == "auto_door" and bool(target.get("obstacle_detected")):
 		return true
 	return false
 
@@ -829,6 +859,24 @@ func _update_status_label(target: Node3D, checking: bool) -> void:
 		state_str = ("REJ:%d HIGH" % rej) if rej >= 10 else ("REJ:%d" % rej)
 	elif kind in ["conveyor", "conveyor_short"]:
 		state_str = "RUN" if is_active else "STOP"
+	elif kind == "checkweigher":
+		state_str = "%dg%s" % [int(target.get("weight_grams")), " OVER!" if bool(target.get("overweight")) else ""]
+	elif kind == "metal_sensor":
+		state_str = "METAL" if is_active else "CLEAR"
+	elif kind == "heating_oven":
+		var tc := float(target.get("temperature_c"))
+		state_str = ("%.0fC HOT!" % tc) if bool(target.get("over_temp")) else ("%.0fC" % tc)
+	elif kind == "stamping_press":
+		state_str = "CNT:%d" % int(target.get("stamped_count"))
+	elif kind == "barcode_scanner":
+		var sku := int(target.get("scanned_sku"))
+		state_str = ("SKU:%d" % sku) if sku > 0 else "READY"
+	elif kind == "pick_and_place":
+		state_str = "GRIP" if bool(target.get("part_gripped")) else ("EXT" if bool(target.get("at_x_ext")) else "HOME")
+	elif kind == "auto_door":
+		state_str = "BLOCKED!" if bool(target.get("obstacle_detected")) else ("OPEN" if bool(target.get("is_open")) else ("CLOSED" if bool(target.get("is_closed")) else ("%d%%" % roundi(float(target.get("open_ratio")) * 100.0))))
+	elif kind == "vertical_lift":
+		state_str = "TOP" if bool(target.get("at_top")) else ("BOT" if bool(target.get("at_bottom")) else ("%.1fm" % float(target.get("lift_height"))))
 	if role_id == "maintenance":
 		if checking:
 			_set_status_label("Maint Check: %s [%s]" % [target.name, state_str], Color("ffb85c") if is_active else Color("ffd08a"))
@@ -850,6 +898,15 @@ func _update_status_label(target: Node3D, checking: bool) -> void:
 			return
 		if kind == "cabinet" and bool(target.get("estop_active")):
 			_set_status_label("ALERT: E-STOP ACTIVE!", Color("ff6b6b"))
+			return
+		if kind == "alarm_beacon" and is_active:
+			_set_status_label("ALERT: %s SIREN!" % target.name, Color("ff6b6b"))
+			return
+		if kind == "heating_oven" and bool(target.get("over_temp")):
+			_set_status_label("ALERT: %s OVER-TEMP!" % target.name, Color("ff6b6b"))
+			return
+		if kind == "auto_door" and bool(target.get("obstacle_detected")):
+			_set_status_label("ALERT: %s BLOCKED!" % target.name, Color("ff6b6b"))
 			return
 		if checking:
 			_set_status_label("Safety Check: %s [%s]" % [target.name, state_str], Color("66e88a") if not is_active else Color("ff9e5e"))

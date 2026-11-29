@@ -1,0 +1,186 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://objects/metal_sensor.gd" id="metal_script"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_zone"]
+size = Vector3(0.42, 0.55, 0.95)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_pick_post"]
+size = Vector3(0.3, 1.65, 0.3)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_pick_arm"]
+size = Vector3(0.32, 0.32, 0.95)
+
+[sub_resource type="StandardMaterial3D" id="mat_steel"]
+albedo_color = Color(0.22, 0.27, 0.33, 1)
+metallic = 0.72
+roughness = 0.34
+
+[sub_resource type="StandardMaterial3D" id="mat_alu_profile"]
+albedo_color = Color(0.58, 0.63, 0.69, 1)
+metallic = 0.78
+roughness = 0.28
+
+[sub_resource type="StandardMaterial3D" id="mat_brass_chrome"]
+albedo_color = Color(0.82, 0.76, 0.54, 1)
+metallic = 0.88
+roughness = 0.22
+
+[sub_resource type="StandardMaterial3D" id="mat_tip_orange"]
+albedo_color = Color(0.95, 0.45, 0.08, 1)
+metallic = 0.1
+roughness = 0.35
+
+[sub_resource type="StandardMaterial3D" id="mat_led"]
+resource_local_to_scene = true
+albedo_color = Color(0.156863, 0.784314, 1, 1)
+emission_enabled = true
+emission = Color(0.156863, 0.784314, 1, 1)
+emission_energy_multiplier = 0.8
+
+[sub_resource type="StandardMaterial3D" id="mat_ring_led"]
+resource_local_to_scene = true
+albedo_color = Color(0.156863, 0.784314, 1, 1)
+emission_enabled = true
+emission = Color(0.156863, 0.784314, 1, 1)
+emission_energy_multiplier = 0.8
+
+[sub_resource type="StandardMaterial3D" id="mat_sense_field"]
+resource_local_to_scene = true
+transparency = 1
+cull_mode = 2
+albedo_color = Color(0.156863, 0.784314, 1, 0.12)
+emission_enabled = true
+emission = Color(0.156863, 0.784314, 1, 1)
+emission_energy_multiplier = 0.45
+
+[sub_resource type="BoxMesh" id="mesh_base"]
+size = Vector3(0.28, 0.04, 0.28)
+
+[sub_resource type="BoxMesh" id="mesh_collar"]
+size = Vector3(0.14, 0.06, 0.14)
+
+[sub_resource type="BoxMesh" id="mesh_post"]
+size = Vector3(0.08, 1.56, 0.08)
+
+[sub_resource type="BoxMesh" id="mesh_arm"]
+size = Vector3(0.07, 0.07, 0.92)
+
+[sub_resource type="BoxMesh" id="mesh_clamp"]
+size = Vector3(0.11, 0.08, 0.11)
+
+[sub_resource type="CylinderMesh" id="mesh_barrel"]
+top_radius = 0.028
+bottom_radius = 0.028
+height = 0.16
+radial_segments = 20
+
+[sub_resource type="CylinderMesh" id="mesh_tip"]
+top_radius = 0.027
+bottom_radius = 0.025
+height = 0.03
+radial_segments = 20
+
+[sub_resource type="TorusMesh" id="mesh_ring_led"]
+inner_radius = 0.028
+outer_radius = 0.042
+rings = 20
+ring_segments = 10
+
+[sub_resource type="CylinderMesh" id="mesh_indicator"]
+top_radius = 0.035
+bottom_radius = 0.038
+height = 0.06
+radial_segments = 16
+
+[sub_resource type="CylinderMesh" id="mesh_sense_field"]
+top_radius = 0.045
+bottom_radius = 0.22
+height = 0.34
+radial_segments = 24
+rings = 1
+cap_top = false
+cap_bottom = false
+
+[node name="MetalSensor" type="Area3D"]
+collision_layer = 2
+collision_mask = 1
+script = ExtResource("metal_script")
+
+[node name="DetectZone" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.32, 0)
+shape = SubResource("BoxShape3D_zone")
+
+[node name="PickBody" type="StaticBody3D" parent="."]
+collision_layer = 2
+collision_mask = 0
+
+[node name="PostCol" type="CollisionShape3D" parent="PickBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.825, 0.85)
+shape = SubResource("BoxShape3D_pick_post")
+
+[node name="ArmCol" type="CollisionShape3D" parent="PickBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.54, 0.42)
+shape = SubResource("BoxShape3D_pick_arm")
+
+[node name="BasePlate" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0.85)
+material_override = SubResource("mat_steel")
+mesh = SubResource("mesh_base")
+
+[node name="PostCollar" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.07, 0.85)
+material_override = SubResource("mat_steel")
+mesh = SubResource("mesh_collar")
+
+[node name="Post" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0.85)
+material_override = SubResource("mat_alu_profile")
+mesh = SubResource("mesh_post")
+
+[node name="BoomArm" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.56, 0.42)
+material_override = SubResource("mat_alu_profile")
+mesh = SubResource("mesh_arm")
+
+[node name="ProbeClamp" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.54, 0)
+material_override = SubResource("mat_steel")
+mesh = SubResource("mesh_clamp")
+
+[node name="ProbeHead" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.48, 0)
+
+[node name="Barrel" type="MeshInstance3D" parent="ProbeHead"]
+material_override = SubResource("mat_brass_chrome")
+mesh = SubResource("mesh_barrel")
+
+[node name="TipCap" type="MeshInstance3D" parent="ProbeHead"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.09, 0)
+material_override = SubResource("mat_tip_orange")
+mesh = SubResource("mesh_tip")
+
+[node name="RingLED" type="MeshInstance3D" parent="ProbeHead"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.055, 0)
+material_override = SubResource("mat_ring_led")
+mesh = SubResource("mesh_ring_led")
+
+[node name="Indicator" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.64, 0.85)
+material_override = SubResource("mat_led")
+mesh = SubResource("mesh_indicator")
+
+[node name="SenseField" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.24, 0)
+material_override = SubResource("mat_sense_field")
+mesh = SubResource("mesh_sense_field")
+
+[node name="StatusLabel" type="Label3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.78, 0.42)
+billboard = 1
+pixel_size = 0.004
+modulate = Color(0.435294, 0.901961, 1, 1)
+outline_modulate = Color(0.05, 0.08, 0.12, 0.9)
+text = "METAL: IDLE"
+font_size = 28
+outline_size = 5
